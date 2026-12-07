@@ -2,6 +2,7 @@ import { Routes, Route, Navigate } from "react-router";
 import { AppLayout } from "@/layouts/app-layout";
 import { PagePlaceholder } from "@/components/shared/page-placeholder";
 import { SettingsPage } from "@/pages/settings/settings-page";
+import { OverviewPage } from "@/pages/overview/overview-page";
 
 const pages = [
   {
@@ -50,7 +51,9 @@ function App() {
             key={page.path}
             path={page.path}
             element={
-              page.path === "/settings" ? (
+              page.path === "/" ? (
+                <OverviewPage />
+              ) : page.path === "/settings" ? (
                 <SettingsPage />
               ) : (
                 <PagePlaceholder
