@@ -1,0 +1,29 @@
+cat > .gitignore <<'EOF'
+# macOS
+.DS_Store
+
+# Dependencies
+node_modules/
+
+# Frontend builds
+dist/
+dist-ssr/
+
+# Rust build artifacts
+target/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# IDE
+.idea/
+.vscode/
+
+# Logs
+*.log
+
+# Temporary files
+*.tmp
+EOF

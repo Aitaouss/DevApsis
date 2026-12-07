@@ -1,0 +1,23 @@
+# DevApsis — Engineering roadmap
+
+Version 1.0 draft. Each phase ends with evidence, test results, known limitations and owner approval before moving on. No time estimates or commitments until environment setup and technical spikes are complete.
+
+| Phase | Deliverable | Exit gate |
+|---|---|---|
+| 0 | Product and architecture baseline | Owner approves scope, safety policy, stack and naming limitations; repository initialized only after approval |
+| 1 | Desktop foundation | Tauri app launches on owner Mac; navigation, themes, settings and SQLite migration work; Rust/TS checks pass |
+| 2 | System discovery | Real CPU/RAM/disk, process list and TCP listeners; test IPv4/IPv6, inaccessible ownership and refresh cancellation |
+| 3 | Project intelligence | Import and deduplicate directories; detect Node/Python fixtures; associate running processes with evidence and confidence |
+| 4 | Managed commands and logs | Explicit command trust, launch/stop/restart, live bounded logs, graceful stop and stale identity tests |
+| 5 | Doctor | Initial rule set with evidence, unknown states and safe guidance; seeded collision, missing runtime and missing config scenarios pass |
+| 6 | Beta hardening | Integration tests, security review, accessibility, benchmarks, packaging, documentation and voluntary feedback from external testers |
+| 7 | Public beta | Owner approves release; clean-machine install verified; unsigned/signing limitation documented; release checksums and sponsorship link verified |
+
+## After beta
+Prioritize integrations using actual feedback: Docker and Compose, local databases, Git worktrees, environment tools, Ollama, storage analysis, networking, CLI/MCP. Start Linux/Windows adapter work only after a separate compatibility plan. Do not include these in beta release promises.
+
+## Phase 1 implementation checklist
+Check macOS version and architecture, Xcode command line tools, Node/pnpm and Rust toolchain. Install missing prerequisites from official instructions only after review. Scaffold Tauri React TypeScript app. Establish minimal UI shell, theme, IPC health check and migrations. Commit lockfiles and configure quality checks. Run local app and tests, document evidence, request approval.
+
+## Release acceptance
+All MUST requirements in REQUIREMENTS.md pass or explicitly block release; no unresolved critical/high security findings; no default telemetry; offline core verified; install tested on declared supported macOS versions/architectures; reproducible documented build instructions and checksums; user guide includes permissions and limitations. Name/trademark and distribution status reviewed. Never mark a gate passed without evidence.

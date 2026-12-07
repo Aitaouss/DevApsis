@@ -1,0 +1,33 @@
+/* DevApsis design tokens */
+:root {
+  --brand-emerald: #10B981;
+  --brand-emerald-dark: #087854;
+  --brand-emerald-light: #34D399;
+  --brand-black: #09090B;
+  --brand-white: #FAFAFA;
+  --background: #FAFAFA;
+  --foreground: #09090B;
+  --surface: #FFFFFF;
+  --elevated: #F4F4F5;
+  --border: #E4E4E7;
+  --muted-foreground: #52525B;
+  --primary: #087854;
+  --primary-foreground: #FFFFFF;
+  --danger: #B91C1C;
+  --warning: #92400E;
+  --font-sans: Geist, Inter, system-ui, sans-serif;
+  --font-mono: "Geist Mono", "JetBrains Mono", monospace;
+  --radius: 8px;
+}
+.dark, [data-theme="dark"] {
+  --background: #09090B;
+  --foreground: #FAFAFA;
+  --surface: #121214;
+  --elevated: #18181B;
+  --border: #27272A;
+  --muted-foreground: #A1A1AA;
+  --primary: #10B981;
+  --primary-foreground: #09090B;
+  --danger: #F87171;
+  --warning: #FBBF24;
+}
