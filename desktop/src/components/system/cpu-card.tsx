@@ -12,14 +12,16 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { useCpuInfo } from "@/hooks/use-cpu-info";
 
-import { CpuChart } from "@/components/system/cpu-chart";
-import { useCpuHistory } from "@/hooks/use-cpu-history";
+import { UtilizationChart } from "@/components/system/utilization-chart";
+import { useMetricHistory } from "@/hooks/use-metric-history";
 
 export function CpuCard() {
-  const { data, isPending, isError, refetch, dataUpdatedAt } = useCpuInfo();
+  const { data, isPending, isError, isSuccess, isFetchedAfterMount, refetch, dataUpdatedAt } = useCpuInfo();
   const usage = data?.usage ?? null;
 
-  const { history, average, peak } = useCpuHistory(usage, dataUpdatedAt);
+  const receivedAt = isSuccess && isFetchedAfterMount ? dataUpdatedAt : 0;
+  const history = useMetricHistory(usage, receivedAt, { min: 0, max: 100 });
+  const { average, peak, sampleCount, durationMs } = history;
 
   return (
     <Card>
@@ -105,17 +107,11 @@ export function CpuCard() {
                 </div>
               </div>
 
-              {history.length > 1 ? (
-                <CpuChart history={history} />
-              ) : (
-                <div className="flex h-48 items-center justify-center text-sm text-muted-foreground">
-                  Collecting CPU measurements...
-                </div>
-              )}
+              <UtilizationChart history={history} metric="CPU" />
 
               <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span>Last 60 seconds</span>
-                <span>{history.length} samples collected</span>
+                <span>Last {durationMs / 1000} seconds</span>
+                <span>{sampleCount} samples collected</span>
               </div>
             </div>
 

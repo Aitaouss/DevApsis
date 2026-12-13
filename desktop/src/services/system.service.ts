@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { SystemInfo, CpuInfo } from "@/types/system.types";
+import type { SystemInfo, CpuInfo, MemoryInfo } from "@/types/system.types";
 
 export async function getPlatform(): Promise<string> {
   return invoke<string>("get_platform");
@@ -11,4 +11,8 @@ export async function getSystemInfo(): Promise<SystemInfo> {
 
 export async function getCpuInfo(): Promise<CpuInfo> {
   return invoke<CpuInfo>("get_cpu_info");
+}
+
+export async function getMemoryInfo(): Promise<MemoryInfo> {
+  return invoke<MemoryInfo>("get_memory_info");
 }

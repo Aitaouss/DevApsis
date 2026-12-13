@@ -13,3 +13,13 @@ export interface CpuInfo {
   logicalCores: number;
   brand: string | null;
 }
+
+export interface MemoryInfo {
+  total: number;
+  used: number;
+  available: number;
+  free: number;
+  usage: number | null;
+  swapTotal: number;
+  swapUsed: number;
+}

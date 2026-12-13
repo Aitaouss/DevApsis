@@ -47,5 +47,13 @@ IPC examples: get_system_snapshot, list_processes, list_listeners, import_projec
 ## Lifecycle and storage
 Managed runs: starting -> running -> stopping -> exited/failed; serialize actions per run, handle races, prevent stale PID use. Default shutdown policy: ask user before stopping owned active runs; document behavior on crash and recovery; do not silently adopt or terminate recovered PIDs. SQLite stores only project settings, command metadata and preferences. No log persistence by default; redact output best-effort, keep bounded in-memory logs. Secret values supplied via approved environment sources, not database or exported reports. Avoid duplicating native state in Zustand.
 
+## Overview metric history
+
+CPU and RAM history use successful TanStack Query update times as frontend receipt times. A mounted card records each valid utilization value in the 0–100% range once per receipt time. Cached readings from before mount, failed refreshes, and unavailable values contribute no samples. Equal values from distinct successful refreshes count separately.
+
+Each card retains up to 60 samples in the window from 60 seconds ago (exclusive) to the current time (inclusive). The window advances while the card is mounted even when no requests succeed. The average and peak use only retained measurements. A gap of at least two seconds between valid receipts breaks the plotted line. The chart labels its last reading stale after two seconds without a valid receipt. Tooltips display the original receipt time.
+
+Navigating away from Overview discards the card histories and stops their polling and display timers. Returning starts new histories with the next successful refresh. The display timers do not request measurements.
+
 ## Testing
 Rust unit tests for rules and parsing; fixture tests for process/socket outputs; integration tests with disposable local TCP servers and child processes; frontend component tests for unknown/empty/error states; native macOS smoke tests for IPC, lifecycle and app packaging. CI runs formatting, Clippy, tests, TypeScript checks, lint and builds. Linux/Windows CI can check portable code but is not a platform support claim. Record actual environment and results; no fabricated passing tests.
