@@ -14,13 +14,19 @@ import { useCpuInfo } from "@/hooks/use-cpu-info";
 
 import { UtilizationChart } from "@/components/system/utilization-chart";
 import { useMetricHistory } from "@/hooks/use-metric-history";
+import { MonitoringTimestamps } from "@/components/system/monitoring-timestamps";
+import { getMonitoringFreshness, monitoringInterval, monitoringRefreshFailed } from "@/lib/monitoring";
 
-export function CpuCard() {
-  const { data, isPending, isError, isSuccess, isFetchedAfterMount, refetch, dataUpdatedAt } = useCpuInfo();
+export function CpuCard({ now }: { now: number }) {
+  const { data, isPending, isFetching, isLoadingError, isRefetchError, failureCount, refetch, dataUpdatedAt } = useCpuInfo();
   const usage = data?.usage ?? null;
-
-  const receivedAt = isSuccess && isFetchedAfterMount ? dataUpdatedAt : 0;
-  const history = useMetricHistory(usage, receivedAt, { min: 0, max: 100 });
+  const sampledAt = data?.sampledAt ?? null;
+  const refreshFailed = monitoringRefreshFailed(data !== undefined, isRefetchError, failureCount);
+  const freshness = getMonitoringFreshness({
+    sampledAt, now, interval: monitoringInterval.cpu, available: usage !== null,
+    pending: isPending || (data !== undefined && usage === null && sampledAt === null),
+  });
+  const history = useMetricHistory("cpu", usage, sampledAt, now);
   const { average, peak, sampleCount, durationMs } = history;
 
   return (
@@ -35,24 +41,29 @@ export function CpuCard() {
       </CardHeader>
 
       <CardContent className="space-y-6">
-        {isError ? (
+        {(isLoadingError || refreshFailed) && (
           <div className="space-y-3">
-            <p className="text-sm text-destructive">
-              Failed to retrieve CPU information.
+            <p role="status" className="text-sm text-destructive">
+              {refreshFailed
+                ? "CPU refresh failed. Showing the last successful readings."
+                : "Failed to retrieve CPU information."}
             </p>
 
-            <Button variant="outline" onClick={() => void refetch()}>
+            <Button variant="outline" disabled={isFetching} onClick={() => void refetch({ cancelRefetch: false })}>
               Retry
             </Button>
           </div>
-        ) : (
+        )}
+        {(isPending || data !== undefined) && (
           <>
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-sm text-muted-foreground">CPU usage</span>
 
-                {isPending || usage === null ? (
+                {freshness === "collecting" ? (
                   <Skeleton className="h-8 w-20" />
+                ) : usage === null ? (
+                  <span className="text-sm text-muted-foreground">Unavailable</span>
                 ) : (
                   <span className="text-3xl font-semibold tabular-nums">
                     {usage.toFixed(1)}%
@@ -60,27 +71,25 @@ export function CpuCard() {
                 )}
               </div>
 
-              <div
-                className="h-2 overflow-hidden rounded-full bg-muted"
-                role="progressbar"
-                aria-label="CPU utilization"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={usage ?? undefined}
-              >
+              {usage !== null && (
                 <div
-                  className="h-full rounded-full bg-primary transition-[width] duration-500"
-                  style={{
-                    width: `${usage ?? 0}%`,
-                  }}
-                />
-              </div>
+                  className="h-2 overflow-hidden rounded-full bg-muted"
+                  role="progressbar"
+                  aria-label="CPU utilization"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={usage}
+                >
+                  <div className="h-full rounded-full bg-primary motion-safe:transition-[width] motion-safe:duration-500"
+                    style={{ width: `${usage}%` }} />
+                </div>
+              )}
 
-              <p className="text-xs text-muted-foreground">
-                {usage === null
-                  ? "Waiting for CPU measurement..."
-                  : "Refresh interval: 1 second"}
-              </p>
+              {freshness === "collecting" && <p className="text-xs text-muted-foreground">Collecting CPU measurements…</p>}
+              {data && (
+                <MonitoringTimestamps sampledAt={sampledAt} receivedAt={dataUpdatedAt} now={now}
+                  interval={monitoringInterval.cpu} failed={refreshFailed} available={usage !== null} />
+              )}
             </div>
 
             <div className="space-y-4 border-t pt-4">

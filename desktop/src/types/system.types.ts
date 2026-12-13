@@ -9,12 +9,14 @@ export interface SystemInfo {
 }
 
 export interface CpuInfo {
+  sampledAt: number | null;
   usage: number | null;
   logicalCores: number;
   brand: string | null;
 }
 
 export interface MemoryInfo {
+  sampledAt: number | null;
   total: number;
   used: number;
   available: number;
@@ -35,4 +37,9 @@ export interface DiskInfo {
   usage: number | null;
   isRemovable: boolean;
   isReadOnly: boolean;
+}
+
+export interface DiskSnapshot {
+  disks: DiskInfo[];
+  sampledAt: number | null;
 }

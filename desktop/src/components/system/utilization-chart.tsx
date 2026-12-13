@@ -66,7 +66,7 @@ export function UtilizationChart({ history, metric }: UtilizationChartProps) {
                   labelFormatter={(_, payload) => {
                     const timestamp = payload[0]?.payload?.timestamp;
                     return typeof timestamp === "number"
-                      ? `Received at ${new Date(timestamp).toLocaleTimeString()}`
+                      ? `Collected at ${new Date(timestamp).toLocaleTimeString()}`
                       : null;
                   }}
                   formatter={(value) => typeof value === "number" && (
@@ -94,7 +94,7 @@ export function UtilizationChart({ history, metric }: UtilizationChartProps) {
       )}
 
       {isStale ? (
-        <p className="text-xs text-muted-foreground">Sampling paused. No recent {metric} readings.</p>
+        <p className="text-xs text-muted-foreground">No recent {metric} measurements.</p>
       ) : hasGap ? (
         <p className="text-xs text-muted-foreground">Gaps indicate interrupted sampling.</p>
       ) : null}

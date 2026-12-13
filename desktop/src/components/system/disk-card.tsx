@@ -1,5 +1,7 @@
 import { ChevronDown, HardDrive } from "lucide-react";
 
+import { MonitoringTimestamps } from "@/components/system/monitoring-timestamps";
+import { monitoringInterval, monitoringRefreshFailed } from "@/lib/monitoring";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -86,7 +88,7 @@ function DiskVolume({ disk }: { disk: DiskInfo }) {
   );
 }
 
-export function DiskCard() {
+export function DiskCard({ now }: { now: number }) {
   const {
     data,
     dataUpdatedAt,
@@ -98,10 +100,9 @@ export function DiskCard() {
     refetch,
   } = useDiskInfo();
 
-  const refreshFailed = isRefetchError || (data !== undefined && failureCount > 0);
-  const lastRefresh = dataUpdatedAt > 0 ? new Date(dataUpdatedAt) : null;
+  const refreshFailed = monitoringRefreshFailed(data !== undefined, isRefetchError, failureCount);
   const mountCounts = new Map<string, number>();
-  const volumes = (data ?? []).map((disk) => {
+  const volumes = (data?.disks ?? []).map((disk) => {
     // Distinct non-UTF-8 paths can have the same display text.
     const mount = disk.mountPoint ?? "";
     const count = mountCounts.get(mount) ?? 0;
@@ -132,7 +133,7 @@ export function DiskCard() {
               variant="outline"
               aria-label="Retry disk refresh"
               disabled={isFetching}
-              onClick={() => void refetch()}
+              onClick={() => void refetch({ cancelRefetch: false })}
             >
               Retry
             </Button>
@@ -151,15 +152,9 @@ export function DiskCard() {
         {data !== undefined && (
           <>
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm">
-              <p className="font-medium">{data.length} mounted {data.length === 1 ? "volume" : "volumes"}</p>
-              {lastRefresh && (
-                <p className="text-xs text-muted-foreground">
-                  Last successful refresh{" "}
-                  <time dateTime={lastRefresh.toISOString()} title={lastRefresh.toLocaleString()}>
-                    {lastRefresh.toLocaleTimeString()}
-                  </time>
-                </p>
-              )}
+              <p className="font-medium">{data.disks.length} mounted {data.disks.length === 1 ? "volume" : "volumes"}</p>
+              <MonitoringTimestamps sampledAt={data.sampledAt} receivedAt={dataUpdatedAt} now={now}
+                interval={monitoringInterval.disk} failed={refreshFailed} />
             </div>
 
             {volumes.length === 0 ? (

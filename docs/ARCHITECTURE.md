@@ -3,6 +3,7 @@
 Version 1.0 draft. Proposed: Tauri 2 + Rust + React/Vite/TypeScript, pnpm, Tailwind/shadcn, TanStack Query, Zustand only for client UI state, SQLite, Tokio and sysinfo. Validate exact dependency versions and licenses during setup. Avoid unnecessary monorepo crates until needed.
 
 ## Architecture
+
 React UI -> typed Tauri IPC -> Rust application services -> native platform adapters / SQLite. Events flow from Rust to UI for logs and lifecycle updates. Native core is authoritative; UI never has unrestricted shell or filesystem permissions. No HTTP server, cloud backend, Next.js or NestJS needed for beta.
 
 ```text
@@ -26,6 +27,7 @@ devapsis/
 ```
 
 ## Native interfaces
+
 - SystemProbe: snapshot metrics, list processes, list TCP listeners; return data plus coverage and timestamps.
 - ProjectDetector: inspect bounded, approved project roots without executing repository code.
 - ProcessSupervisor: spawn explicit executable and argv, stream logs, track process identity, stop owned process groups safely; document daemonized-child limitations.
@@ -35,6 +37,7 @@ devapsis/
 macOS adapter: evaluate sysinfo for process/metric coverage and native APIs or controlled lsof invocation for socket ownership. Do not assume privileged visibility. Resolve executables against explicitly supported PATH/runtime configuration; GUI-launched apps may differ from interactive shells. Do not source arbitrary shell profiles automatically.
 
 ## Domain contracts
+
 Project: id, canonical root, display name, detected frameworks, trusted command IDs, expected endpoints.
 ProcessIdentity: pid, start marker, executable when available; platform-specific stable identity evidence.
 Listener: address, family, protocol, port, optional process identity, coverage.
@@ -45,19 +48,30 @@ ManagedRun: run ID, project ID, command ID, process identity, lifecycle state, e
 IPC examples: get_system_snapshot, list_processes, list_listeners, import_project, list_projects, save_command, approve_command, start_run, stop_run, restart_run, run_diagnostics, get_settings. Return structured errors; validate IDs and paths in Rust. Never pass arbitrary shell text from UI into a generic execute endpoint. Generate or contract-test TS types against Rust serialization.
 
 ## Lifecycle and storage
+
 Managed runs: starting -> running -> stopping -> exited/failed; serialize actions per run, handle races, prevent stale PID use. Default shutdown policy: ask user before stopping owned active runs; document behavior on crash and recovery; do not silently adopt or terminate recovered PIDs. SQLite stores only project settings, command metadata and preferences. No log persistence by default; redact output best-effort, keep bounded in-memory logs. Secret values supplied via approved environment sources, not database or exported reports. Avoid duplicating native state in Zustand.
+
+## Monitoring initialization and lifecycle
+
+Tauri starts with an uninitialized CPU and RAM sampler. The first CPU or RAM request initializes it on Tauri's blocking pool. A failure is returned to both commands with its cause. For five seconds after failure, requests receive the same error. A request after that interval tries again. Platform identification, static system information, disks, processes, and ports have independent paths. The status bar reports whether the platform IPC request responded.
+
+CPU and RAM share one mutex around the sysinfo sampler and initialization state. CPU initialization establishes a baseline. Utilization becomes available after sysinfo's minimum refresh interval. Elapsed time uses a monotonic clock. Faster CPU requests reuse the utilization value and original collection timestamp. RAM refreshes on every request. Disk enumeration is independent, and process and port collection each retain separate locks. Polling is driven by the mounted frontend routes. Native collection already dispatched before unmount can finish.
+
+Each CPU, RAM, and disk response includes nullable `sampledAt` as Unix epoch milliseconds. CPU time marks completion of an eligible utilization refresh. RAM time marks completion of its memory refresh, and disk time marks completion of mounted-volume enumeration. An invalid wall clock produces `null`. Process and port snapshots retain their existing native timestamp semantics. The last successful IPC receipt displayed in the UI is TanStack Query's frontend update time and can advance when a cached native response arrives.
+
+CPU and RAM poll every second, processes every three seconds, and disks and ports every five seconds. The shared options disable interval polling in the background and retry transient failures once. Unsupported Ports snapshots stop interval polling. The Processes query stops automatic requests when its native command reports an unsupported platform. Process and port manual refresh remains available on supported platforms. Each monitoring route has one display clock that pauses while the document is hidden, cleans up on unmount, and does not dispatch IPC.
+
+Collecting means the first valid measurement is pending. Available data can remain visible during an active refresh. Unavailable means a measurement or usable collection time could not be supplied, and Unsupported describes platform capability. Error describes a failed request. The UI identifies retained values after a failed refresh and marks successful samples stale when the last valid native collection reaches twice the feature's polling interval. This gives five-second collectors a ten-second freshness threshold.
 
 ## Overview metric history
 
-CPU and RAM history use successful TanStack Query update times as frontend receipt times. A mounted card records each valid utilization value in the 0–100% range once per receipt time. Cached readings from before mount, failed refreshes, and unavailable values contribute no samples. Equal values from distinct successful refreshes count separately.
+A dedicated in-memory Zustand store holds independent CPU and RAM series for the frontend session. Each series retains up to 60 valid utilization samples in the window from 60 seconds ago (exclusive) to the current time (inclusive). The mounted Overview prunes the window even when no requests succeed. Returning to Overview prunes expired samples and displays the remaining history. The store uses no persistence middleware or background timer, so it collects nothing while Overview is inactive.
 
-Each card retains up to 60 samples in the window from 60 seconds ago (exclusive) to the current time (inclusive). The window advances while the card is mounted even when no requests succeed. The average and peak use only retained measurements. A gap of at least two seconds between valid receipts breaks the plotted line. The chart labels its last reading stale after two seconds without a valid receipt. Tooltips display the original receipt time.
-
-Navigating away from Overview discards the card histories and stops their polling and display timers. Returning starts new histories with the next successful refresh. The display timers do not request measurements.
+Each point uses the native collection time and a finite utilization value from 0% to 100%. Repeated receipt of a cached timestamp is deduplicated. Equal utilization values from different native timestamps count separately. Missing, failed, future, and expired measurements add no points. The average and peak use only retained measurements. A gap of at least two seconds between valid collections breaks the plotted line. The chart marks its last valid measurement stale at two seconds and labels each tooltip with native collection time.
 
 ## Mounted volume monitoring
 
-`get_disk_info` creates a new sysinfo `Disks` snapshot for each request on Tauri's blocking pool. It asks for storage capacity and media kind, leaving I/O counters disabled. New snapshots reflect mount changes without persistent disk state or access to the CPU and RAM sampler lock. Overview polls every five seconds while mounted and foregrounded. Its last successful refresh time is the frontend receipt time.
+`get_disk_info` creates a new sysinfo `Disks` snapshot for each request on Tauri's blocking pool. It asks for storage capacity and media kind, leaving I/O counters disabled. New snapshots reflect mount changes without persistent disk state or access to the CPU and RAM sampler lock. The response groups the volume list under `disks` alongside its native collection timestamp.
 
 The app displays all entries returned by sysinfo. On macOS, sysinfo filters on CoreFoundation's browsable and local volume properties. Hidden system mounts and SMB shares may be omitted. CoreFoundation can report `/System/Volumes/Data` as browsable even when `mount` marks it `nobrowse`. Inaccessible volume metadata can also result in missing entries. Mount points identify volume rows for the current snapshot. Non-UTF-8 text uses replacement characters for display. Sysinfo reports media kind on a best-effort basis. On macOS its removable flag can also include ejectable or external devices.
 
@@ -88,4 +102,9 @@ The adapter reuses the process sampler's fixed-size identity reader before and a
 The snapshot counts inspected processes, denied descriptor lists, incomplete process scans, unreadable socket records, and owners it could not verify. The endpoint count includes only returned records. Cold or racing kernel state can change coverage between snapshots. An empty result means no endpoints were visible to that scan. On the development Mac, three measured debug scans inspected 376 processes, encountered 176 access denials, and returned 48 endpoints in a 11,919-byte JSON payload. Native durations were 2.95, 2.01, and 1.94 ms. WebView IPC timings were higher because they include dispatch and serialization. These measurements describe the development machine.
 
 ## Testing
-Rust unit tests for rules and parsing; fixture tests for process/socket outputs; integration tests with disposable local TCP servers and child processes; frontend component tests for unknown/empty/error states; native macOS smoke tests for IPC, lifecycle and app packaging. CI runs formatting, Clippy, tests, TypeScript checks, lint and builds. Linux/Windows CI can check portable code but is not a platform support claim. Record actual environment and results; no fabricated passing tests.
+
+Run `pnpm test` from `desktop/` with Node.js 22.18 or newer. Node's built-in test runner and TypeScript stripping cover deterministic formatting, history and freshness rules, process classification, list filtering and sorting, and pagination. These tests use no Tauri runtime and make no assumptions about host measurements. Run `cargo test --locked` from `desktop/src-tauri/`. The native discovery fixture uses disposable OS-assigned loopback sockets and needs ordinary permission to bind them.
+
+On the development Mac during Phase 2.8.1, the debug process fixture returned 403 rows in a 76,874-byte JSON payload and took 1.97 ms initially and 1.73 ms on refresh. Three port fixture scans returned 40 endpoints in 9,925 bytes each and took 3.01, 2.38, and 2.79 ms. The timings measure the native collectors and exclude WebView IPC.
+
+In a five-minute foreground debug session with route changes, 21 samples of the DevApsis parent process showed 0.0–6.9% CPU and 75.8–113.3 MiB resident memory. Resident memory went from 96.9 to 83.7 MiB. The sample excludes WebKit helper processes. Both utilization charts reached 59 retained points during steady polling. Web Inspector showed each route's requests stopping when another route took over. This run preceded the hidden-document display-clock guard and the unsupported Processes query guard, which do not change the observed foreground polling configuration.

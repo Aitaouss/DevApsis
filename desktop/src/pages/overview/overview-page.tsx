@@ -1,4 +1,5 @@
 import { Monitor } from "lucide-react";
+import { useEffect } from "react";
 
 import {
   Card,
@@ -16,7 +17,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { useSystemInfo } from "@/hooks/use-system-info";
 
+import { useMonitoringClock } from "@/hooks/use-monitoring-clock";
+import { metricHistoryStore } from "@/stores/metric-history.store";
+
 export function OverviewPage() {
+  const now = useMonitoringClock();
+  useEffect(() => {
+    metricHistoryStore.getState().prune(Date.now());
+  }, [now]);
+
   const { data, isPending, isError, refetch } = useSystemInfo();
 
   const fields = [
@@ -81,9 +90,9 @@ export function OverviewPage() {
           )}
         </CardContent>
       </Card>
-      <CpuCard />
-      <MemoryCard />
-      <DiskCard />
+      <CpuCard now={now} />
+      <MemoryCard now={now} />
+      <DiskCard now={now} />
     </div>
   );
 }

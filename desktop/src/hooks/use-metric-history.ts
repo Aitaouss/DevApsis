@@ -1,76 +1,22 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useStore } from "zustand";
 
-import {
-  DEFAULT_HISTORY_DURATION_MS,
-  DEFAULT_MAX_HISTORY_SAMPLES,
-  recordMetricSample,
-  retainMetricSamples,
-  summarizeMetricHistory,
-  type MetricHistoryOptions,
-  type MetricSample,
-} from "@/lib/metric-history";
+import { DEFAULT_HISTORY_DURATION_MS, retainMetricSamples, summarizeMetricHistory } from "@/lib/metric-history";
+import { isMonitoringTimestamp } from "@/lib/monitoring";
+import { metricHistoryStore, type Metric } from "@/stores/metric-history.store";
 
-interface HistoryState {
-  samples: MetricSample[];
-  lastSampleAt: number | null;
-  now: number;
-}
-
-export function useMetricHistory(
-  value: number | null,
-  receivedAt: number,
-  {
-    durationMs = DEFAULT_HISTORY_DURATION_MS,
-    maxSamples = DEFAULT_MAX_HISTORY_SAMPLES,
-    min = -Infinity,
-    max = Infinity,
-  }: MetricHistoryOptions = {},
-) {
-  const [state, setState] = useState<HistoryState>(() => ({
-    samples: [],
-    lastSampleAt: null,
-    now: Date.now(),
-  }));
+export function useMetricHistory(metric: Metric, value: number | null, sampledAt: number | null, now: number) {
+  const series = useStore(metricHistoryStore, (state) => state[metric]);
 
   useEffect(() => {
-    if (receivedAt === 0) return;
+    if (isMonitoringTimestamp(sampledAt)) {
+      metricHistoryStore.getState().record(metric, value, sampledAt, Date.now());
+    }
+  }, [metric, value, sampledAt]);
 
-    const now = Date.now();
-    setState((previous) => {
-      const samples = recordMetricSample(previous.samples, value, receivedAt, now, {
-        durationMs,
-        maxSamples,
-        min,
-        max,
-      });
-
-      return {
-        samples,
-        lastSampleAt: samples[samples.length - 1]?.timestamp ?? previous.lastSampleAt,
-        now,
-      };
-    });
-  }, [value, receivedAt, durationMs, maxSamples, min, max]);
-
-  useEffect(() => {
-    const advanceWindow = () => {
-      const now = Date.now();
-      setState((previous) => ({
-        samples: retainMetricSamples(previous.samples, now, durationMs),
-        lastSampleAt: previous.lastSampleAt,
-        now,
-      }));
-    };
-
-    // Advance the displayed window even when IPC produces no successful receipts.
-    const interval = window.setInterval(advanceWindow, 1_000);
-    document.addEventListener("visibilitychange", advanceWindow);
-
-    return () => {
-      window.clearInterval(interval);
-      document.removeEventListener("visibilitychange", advanceWindow);
-    };
-  }, [durationMs]);
-
-  return summarizeMetricHistory(state.samples, state.lastSampleAt, state.now, durationMs);
+  // An IPC update can arrive between display ticks.
+  const latest = series.samples[series.samples.length - 1]?.timestamp;
+  const displayedAt = latest !== undefined && latest > now && latest <= Date.now() ? latest : now;
+  const samples = retainMetricSamples(series.samples, displayedAt, DEFAULT_HISTORY_DURATION_MS);
+  return summarizeMetricHistory(samples, series.lastSampleAt, displayedAt, DEFAULT_HISTORY_DURATION_MS);
 }

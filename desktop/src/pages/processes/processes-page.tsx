@@ -1,6 +1,9 @@
 import { ArrowDown, ArrowUp, ChevronsUpDown, ChevronRight, RefreshCw } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState } from "react";
 
+import { MonitoringTimestamps } from "@/components/system/monitoring-timestamps";
+import { useMonitoringClock } from "@/hooks/use-monitoring-clock";
+import { isUnsupportedProcessError, monitoringInterval, monitoringRefreshFailed } from "@/lib/monitoring";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -50,7 +53,8 @@ function ProcessDetails({ process }: { process: ProcessInfo }) {
 }
 
 export function ProcessesPage() {
-  const { data, dataUpdatedAt, failureCount, isFetching, isLoadingError, isPending, isRefetchError, refetch } = useProcessInfo();
+  const { data, dataUpdatedAt, error, failureCount, isFetching, isLoadingError, isPending, isRefetchError, refetch } = useProcessInfo();
+  const unsupported = isUnsupportedProcessError(error);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState<ProcessCategory>("all");
   const [sort, setSort] = useState<ProcessSort>({ key: "cpuUsage", direction: "descending" });
@@ -68,9 +72,9 @@ export function ProcessesPage() {
     if (requestedPage > pageCount) setPage(pageCount);
   }, [requestedPage, pageCount]);
 
-  const refreshFailed = isRefetchError || (data !== undefined && failureCount > 0);
+  const now = useMonitoringClock();
+  const refreshFailed = monitoringRefreshFailed(data !== undefined, isRefetchError, failureCount);
   const revision = data?.sampledAt ?? dataUpdatedAt;
-  const lastRefresh = revision > 0 ? new Date(revision) : null;
   const refresh = () => void refetch({ cancelRefetch: false });
 
   function changeSort(key: ProcessSortKey) {
@@ -96,7 +100,7 @@ export function ProcessesPage() {
           <h1 className="text-2xl font-semibold tracking-tight">Processes</h1>
           <p className="mt-1 text-sm text-muted-foreground">Inspect local processes visible to your account.</p>
         </div>
-        <Button variant="outline" onClick={refresh} disabled={isFetching}>
+        <Button variant="outline" onClick={refresh} disabled={isFetching || unsupported}>
           <RefreshCw aria-hidden="true" /> Refresh
         </Button>
       </header>
@@ -113,12 +117,15 @@ export function ProcessesPage() {
               </div>
             ))}
           </dl>
-          <p className="text-xs text-muted-foreground">
-            Last successful refresh{" "}
-            {lastRefresh ? <time dateTime={lastRefresh.toISOString()} title={lastRefresh.toLocaleString()}>{lastRefresh.toLocaleTimeString()}</time> : <Unavailable />}
-          </p>
+          {data && (
+            <MonitoringTimestamps sampledAt={data.sampledAt} receivedAt={dataUpdatedAt} now={now}
+              interval={monitoringInterval.processes} failed={refreshFailed} />
+          )}
 
-          {(isLoadingError || refreshFailed) && (
+          {unsupported && <p role="status" className="text-sm text-muted-foreground">
+            Process discovery is unavailable on this platform.
+          </p>}
+          {!unsupported && (isLoadingError || refreshFailed) && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2">
               <p role="status" className="text-sm text-destructive">
                 {refreshFailed ? "Process refresh failed. Showing the last successful snapshot." : "Failed to retrieve local processes."}

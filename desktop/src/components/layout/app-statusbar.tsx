@@ -27,10 +27,10 @@ export function AppStatusbar() {
 
         <span>
           {isPending
-            ? "Connecting to native engine..."
+            ? "Checking native IPC…"
             : isError
-              ? "Native command failed"
-              : "Native engine connected"}
+              ? "Platform IPC check failed"
+              : "Platform IPC responded"}
         </span>
       </div>
 

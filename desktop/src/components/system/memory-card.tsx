@@ -1,5 +1,6 @@
 import { MemoryStick } from "lucide-react";
 
+import { MonitoringTimestamps } from "@/components/system/monitoring-timestamps";
 import { UtilizationChart } from "@/components/system/utilization-chart";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,17 +15,17 @@ import { useMemoryInfo } from "@/hooks/use-memory-info";
 import { useMetricHistory } from "@/hooks/use-metric-history";
 import { formatBytes } from "@/lib/format-bytes";
 
-export function MemoryCard() {
+import { monitoringInterval, monitoringRefreshFailed } from "@/lib/monitoring";
+
+export function MemoryCard({ now }: { now: number }) {
   const {
     data,
     dataUpdatedAt,
     failureCount,
     isFetching,
-    isFetchedAfterMount,
     isLoadingError,
     isPending,
     isRefetchError,
-    isSuccess,
     refetch,
   } = useMemoryInfo();
 
@@ -38,10 +39,8 @@ export function MemoryCard() {
     reportedUsage <= 100
       ? reportedUsage
       : null;
-  const refreshFailed = isRefetchError || (data !== undefined && failureCount > 0);
-  const lastRefresh = dataUpdatedAt > 0 ? new Date(dataUpdatedAt) : null;
-  const receivedAt = isSuccess && isFetchedAfterMount ? dataUpdatedAt : 0;
-  const history = useMetricHistory(usage, receivedAt, { min: 0, max: 100 });
+  const refreshFailed = monitoringRefreshFailed(data !== undefined, isRefetchError, failureCount);
+  const history = useMetricHistory("memory", usage, data?.sampledAt ?? null, now);
   const { average, peak, sampleCount, durationMs } = history;
 
   return (
@@ -66,7 +65,7 @@ export function MemoryCard() {
               variant="outline"
               aria-label="Retry memory refresh"
               disabled={isFetching}
-              onClick={() => void refetch()}
+              onClick={() => void refetch({ cancelRefetch: false })}
             >
               Retry
             </Button>
@@ -145,17 +144,10 @@ export function MemoryCard() {
                     : `${formatBytes(data.swapUsed)} used of ${formatBytes(data.swapTotal)}`}
                 </dd>
               </div>
-              <div className="space-y-1">
-                <dt className="text-xs text-muted-foreground">Last successful refresh</dt>
-                <dd className="text-sm font-medium tabular-nums">
-                  {lastRefresh ? (
-                    <time dateTime={lastRefresh.toISOString()} title={lastRefresh.toLocaleString()}>
-                      {lastRefresh.toLocaleTimeString()}
-                    </time>
-                  ) : "Unavailable"}
-                </dd>
-              </div>
             </dl>
+
+            <MonitoringTimestamps sampledAt={data.sampledAt} receivedAt={dataUpdatedAt} now={now}
+              interval={monitoringInterval.memory} failed={refreshFailed} available={hasRam} />
 
             <section aria-label="RAM utilization history" className="space-y-4 border-t pt-4">
               <h3 className="text-sm font-medium">RAM utilization history</h3>

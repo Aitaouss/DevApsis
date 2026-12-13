@@ -15,6 +15,7 @@ pub struct SystemInfo {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CpuInfo {
+    pub sampled_at: Option<u64>,
     pub usage: Option<f32>,
     pub logical_cores: usize,
     pub brand: Option<String>,
@@ -23,6 +24,7 @@ pub struct CpuInfo {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MemoryInfo {
+    pub sampled_at: Option<u64>,
     pub total: u64,
     pub used: u64,
     pub available: u64,
@@ -58,4 +60,11 @@ pub struct DiskInfo {
     pub capacity: DiskCapacity,
     pub is_removable: bool,
     pub is_read_only: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiskSnapshot {
+    pub disks: Vec<DiskInfo>,
+    pub sampled_at: Option<u64>,
 }

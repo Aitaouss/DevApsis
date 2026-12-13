@@ -1,7 +1,9 @@
+import { isMonitoringTimestamp } from "./monitoring.ts";
+
 export const DEFAULT_HISTORY_DURATION_MS = 60_000;
 export const DEFAULT_MAX_HISTORY_SAMPLES = 60;
 
-// Overview polls once per second. Two seconds between receipts indicates a gap.
+// Overview polls once per second. Two seconds between native samples indicates a gap.
 const SAMPLING_GAP_MS = 2_000;
 
 export interface MetricSample {
@@ -21,9 +23,10 @@ export function retainMetricSamples(
   now: number,
   durationMs: number,
 ) {
-  return samples.filter(
-    ({ timestamp }) => timestamp > now - durationMs && timestamp <= now,
+  const retained = samples.filter(
+    ({ timestamp }) => isMonitoringTimestamp(timestamp) && timestamp > now - durationMs && timestamp <= now,
   );
+  return retained.length === samples.length ? samples : retained;
 }
 
 export function recordMetricSample(
@@ -46,8 +49,7 @@ export function recordMetricSample(
     !Number.isFinite(value) ||
     value < min ||
     value > max ||
-    !Number.isFinite(timestamp) ||
-    timestamp <= 0 ||
+    !isMonitoringTimestamp(timestamp) ||
     timestamp <= now - durationMs ||
     timestamp > now ||
     (latest && timestamp <= latest.timestamp)

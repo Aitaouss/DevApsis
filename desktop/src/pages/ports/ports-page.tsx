@@ -1,6 +1,9 @@
 import { ArrowDown, ArrowUp, ChevronsUpDown, RefreshCw } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
+import { MonitoringTimestamps } from "@/components/system/monitoring-timestamps";
+import { useMonitoringClock } from "@/hooks/use-monitoring-clock";
+import { monitoringInterval, monitoringRefreshFailed } from "@/lib/monitoring";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -52,9 +55,8 @@ export function PortsPage() {
     if (requestedPage > pageCount) setPage(pageCount);
   }, [requestedPage, pageCount]);
 
-  const refreshFailed = isRefetchError || (snapshot !== undefined && failureCount > 0);
-  const refreshedAt = snapshot ? (snapshot.sampledAt ?? dataUpdatedAt) : 0;
-  const lastRefresh = refreshedAt > 0 ? new Date(refreshedAt) : null;
+  const now = useMonitoringClock();
+  const refreshFailed = monitoringRefreshFailed(snapshot !== undefined, isRefetchError, failureCount);
   const coverage = snapshot?.coverage;
   const refresh = () => void refetch({ cancelRefetch: false });
   const counts = [
@@ -95,12 +97,10 @@ export function PortsPage() {
               </div>
             ))}
           </dl>
-          <p className="text-xs text-muted-foreground">
-            Last successful refresh{" "}
-            {lastRefresh ? (
-              <time dateTime={lastRefresh.toISOString()} title={lastRefresh.toLocaleString()}>{lastRefresh.toLocaleTimeString()}</time>
-            ) : <span aria-label="Unavailable">—</span>}
-          </p>
+          {snapshot && (
+            <MonitoringTimestamps sampledAt={snapshot.sampledAt} receivedAt={dataUpdatedAt} now={now}
+              interval={monitoringInterval.ports} failed={refreshFailed} />
+          )}
 
           {(isLoadingError || refreshFailed) && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2">

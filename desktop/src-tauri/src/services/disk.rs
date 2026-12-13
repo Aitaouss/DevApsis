@@ -1,6 +1,14 @@
-use crate::models::system::{DiskCapacity, DiskInfo, DiskKind};
+use crate::models::system::{DiskCapacity, DiskInfo, DiskKind, DiskSnapshot};
 use std::ffi::OsStr;
 use sysinfo::{Disk, DiskKind as NativeDiskKind, DiskRefreshKind, Disks};
+
+pub fn get_disk_snapshot() -> Result<DiskSnapshot, String> {
+    let disks = get_disk_info()?;
+    Ok(DiskSnapshot {
+        disks,
+        sampled_at: super::sampled_at_ms(),
+    })
+}
 
 pub fn get_disk_info() -> Result<Vec<DiskInfo>, String> {
     let refresh = DiskRefreshKind::nothing().with_storage().with_kind();
@@ -55,6 +63,15 @@ fn disk_capacity(total: u64, available: u64) -> DiskCapacity {
 mod tests {
     use super::*;
     use serde_json::{json, to_value};
+
+    #[test]
+    fn disk_snapshot_serializes_native_timestamp() {
+        let snapshot = get_disk_snapshot().unwrap();
+        assert!(snapshot.sampled_at.is_some());
+        let json = to_value(snapshot).unwrap();
+        assert!(json["disks"].is_array());
+        assert!(json["sampledAt"].is_u64());
+    }
 
     #[test]
     fn collects_native_volumes_with_valid_capacity() {
