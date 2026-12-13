@@ -31,3 +31,31 @@ pub struct MemoryInfo {
     pub swap_total: u64,
     pub swap_used: u64,
 }
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DiskKind {
+    Ssd,
+    Hdd,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+pub struct DiskCapacity {
+    pub total: Option<u64>,
+    pub available: Option<u64>,
+    pub used: Option<u64>,
+    pub usage: Option<f64>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiskInfo {
+    pub name: Option<String>,
+    pub mount_point: Option<String>,
+    pub file_system: Option<String>,
+    pub kind: Option<DiskKind>,
+    #[serde(flatten)]
+    pub capacity: DiskCapacity,
+    pub is_removable: bool,
+    pub is_read_only: bool,
+}

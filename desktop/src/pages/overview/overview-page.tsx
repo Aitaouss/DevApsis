@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/card";
 
 import { CpuCard } from "@/components/system/cpu-card";
+import { DiskCard } from "@/components/system/disk-card";
 import { MemoryCard } from "@/components/system/memory-card";
 
 import { Skeleton } from "@/components/ui/skeleton";
@@ -82,6 +83,7 @@ export function OverviewPage() {
       </Card>
       <CpuCard />
       <MemoryCard />
+      <DiskCard />
     </div>
   );
 }

@@ -23,3 +23,16 @@ export interface MemoryInfo {
   swapTotal: number;
   swapUsed: number;
 }
+
+export interface DiskInfo {
+  name: string | null;
+  mountPoint: string | null;
+  fileSystem: string | null;
+  kind: "ssd" | "hdd" | null;
+  total: number | null;
+  available: number | null;
+  used: number | null;
+  usage: number | null;
+  isRemovable: boolean;
+  isReadOnly: boolean;
+}
