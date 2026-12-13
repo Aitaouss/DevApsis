@@ -3,6 +3,7 @@ import { AppLayout } from "@/layouts/app-layout";
 import { PagePlaceholder } from "@/components/shared/page-placeholder";
 import { SettingsPage } from "@/pages/settings/settings-page";
 import { OverviewPage } from "@/pages/overview/overview-page";
+import { ProcessesPage } from "@/pages/processes/processes-page";
 
 const pages = [
   {
@@ -55,6 +56,8 @@ function App() {
                 <OverviewPage />
               ) : page.path === "/settings" ? (
                 <SettingsPage />
+              ) : page.path === "/processes" ? (
+                <ProcessesPage />
               ) : (
                 <PagePlaceholder
                   title={page.title}
