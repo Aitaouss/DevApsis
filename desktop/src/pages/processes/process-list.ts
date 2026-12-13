@@ -27,7 +27,6 @@ export interface ProcessRow {
 }
 
 const nameOrder = new Intl.Collator(undefined, { sensitivity: "base" });
-const pageSize = 25;
 
 export function filterAndSortProcesses(
   rows: ProcessRow[],
@@ -53,14 +52,6 @@ export function filterAndSortProcesses(
       : nameOrder.compare(String(first), String(second));
     return (sort.direction === "ascending" ? order : -order) || left.pid - right.pid;
   });
-}
-
-export function paginateProcesses(rows: ProcessRow[], requestedPage: number) {
-  const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
-  const page = Math.max(1, Math.min(requestedPage, pageCount));
-  const offset = (page - 1) * pageSize;
-  const visibleRows = rows.slice(offset, offset + pageSize);
-  return { page, pageCount, visibleRows, first: rows.length ? offset + 1 : 0, last: offset + visibleRows.length };
 }
 
 export function processRowKey(process: ProcessInfo, revision: number) {

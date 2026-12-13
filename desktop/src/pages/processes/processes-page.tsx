@@ -8,11 +8,11 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useProcessInfo } from "@/hooks/use-process-info";
 import { formatBytes } from "@/lib/format-bytes";
+import { paginateRows } from "@/lib/pagination";
 import type { ProcessInfo } from "@/types/process.types";
 import {
   filterAndSortProcesses,
   isDevelopmentProcess,
-  paginateProcesses,
   processRowKey,
   type ProcessCategory,
   type ProcessSort,
@@ -63,7 +63,7 @@ export function ProcessesPage() {
   })), [data?.processes]);
   const developmentCount = useMemo(() => rows.filter((row) => row.development).length, [rows]);
   const matched = useMemo(() => filterAndSortProcesses(rows, search, category, sort), [rows, search, category, sort]);
-  const { page, pageCount, visibleRows, first, last } = paginateProcesses(matched, requestedPage);
+  const { page, pageCount, visibleRows, first, last } = paginateRows(matched, requestedPage);
   useEffect(() => {
     if (requestedPage > pageCount) setPage(pageCount);
   }, [requestedPage, pageCount]);

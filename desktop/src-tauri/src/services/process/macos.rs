@@ -133,7 +133,7 @@ impl Sampler {
     }
 }
 
-fn list_pids() -> Result<Vec<i32>, String> {
+pub(in crate::services) fn list_pids() -> Result<Vec<i32>, String> {
     // SAFETY: a null buffer and zero length request the expected PID count.
     let count = unsafe { proc_listallpids(ptr::null_mut(), 0) };
     if count <= 0 {
@@ -161,6 +161,18 @@ fn list_pids() -> Result<Vec<i32>, String> {
         capacity *= 2;
     }
     Err("Process list changed too quickly to collect".to_string())
+}
+
+pub(in crate::services) fn read_process_identity(pid: i32) -> Option<(u64, Option<String>)> {
+    // SAFETY: PROC_PIDTBSDINFO returns a fixed-size BsdInfo record.
+    let record = unsafe { read_info::<BsdInfo>(pid, PROC_PIDTBSDINFO) }?;
+    if u32::try_from(pid).ok() != Some(record.pid) {
+        return None;
+    }
+    Some((
+        start_time(&record)?,
+        read_name(&record.name).or_else(|| read_name(&record.command_name)),
+    ))
 }
 
 unsafe fn read_info<T>(pid: i32, flavor: i32) -> Option<T> {

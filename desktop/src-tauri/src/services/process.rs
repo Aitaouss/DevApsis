@@ -6,7 +6,7 @@ use sysinfo::MINIMUM_CPU_UPDATE_INTERVAL;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
-mod macos;
+pub(super) mod macos;
 
 #[derive(Default)]
 pub struct ProcessSampler {

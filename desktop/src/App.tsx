@@ -4,6 +4,7 @@ import { PagePlaceholder } from "@/components/shared/page-placeholder";
 import { SettingsPage } from "@/pages/settings/settings-page";
 import { OverviewPage } from "@/pages/overview/overview-page";
 import { ProcessesPage } from "@/pages/processes/processes-page";
+import { PortsPage } from "@/pages/ports/ports-page";
 
 const pages = [
   {
@@ -58,6 +59,8 @@ function App() {
                 <SettingsPage />
               ) : page.path === "/processes" ? (
                 <ProcessesPage />
+              ) : page.path === "/ports" ? (
+                <PortsPage />
               ) : (
                 <PagePlaceholder
                   title={page.title}
