@@ -11,50 +11,58 @@ import type { MetricHistory } from "@/lib/metric-history";
 interface UtilizationChartProps {
   history: MetricHistory;
   metric: "CPU" | "RAM";
+  unavailable: boolean;
 }
 
-export function UtilizationChart({ history, metric }: UtilizationChartProps) {
+export function UtilizationChart({ history, metric, unavailable }: UtilizationChartProps) {
   const { points, sampleCount, hasGap, isStale, durationMs, windowStart, windowEnd } = history;
   const label = `${metric} utilization`;
   const chartConfig = {
     value: { label, color: "var(--primary)" },
   } satisfies ChartConfig;
-  const ticks = Array.from({ length: 5 }, (_, index) => windowStart + (durationMs * index) / 4);
+  const ticks = [windowStart, windowStart + durationMs / 2, windowEnd];
 
   return (
     <>
-      {sampleCount < 2 ? (
-        <div className="flex h-48 items-center justify-center text-sm text-muted-foreground">
-          Collecting {metric} measurements...
+      {sampleCount === 0 ? (
+        <div className="flex h-32 items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground">
+          {isStale ? `No recent ${metric} measurements.` : unavailable ? `${metric} history is unavailable.` : `Collecting ${metric} measurements…`}
         </div>
       ) : (
         <ChartContainer
           config={chartConfig}
           role="group"
-          aria-label={`${label} history`}
-          className="aspect-auto h-48 w-full"
+          aria-label={`${label} history. Use the arrow keys to inspect samples.`}
+          // Recharts still renders a regular dot for a one-point series with dot={false}.
+          className="aspect-auto h-32 min-w-0 w-full [&_.recharts-area-dot]:hidden [&_.recharts-wrapper:focus-visible]:outline-2 [&_.recharts-wrapper:focus-visible]:outline-ring [&_.recharts-surface:focus-visible]:outline-2 [&_.recharts-surface:focus-visible]:outline-ring"
         >
           <AreaChart
             accessibilityLayer
             data={points}
-            margin={{ top: 10, right: 10, left: -15, bottom: 0 }}
+            margin={{ top: 10, right: 18, bottom: 0, left: 8 }}
           >
-            <CartesianGrid vertical={false} strokeDasharray="3 3" />
+            <CartesianGrid vertical={false} stroke="var(--border)" />
             <XAxis
               dataKey="timestamp"
               type="number"
               domain={[windowStart, windowEnd]}
               ticks={ticks}
+              height={22}
+              tickMargin={6}
+              tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
               tickLine={false}
               axisLine={false}
               tickFormatter={(value: number) => {
                 const seconds = Math.round((windowEnd - value) / 1000);
-                return seconds === 0 ? "Now" : `${seconds}s ago`;
+                return seconds === 0 ? "Now" : `−${seconds}s`;
               }}
             />
             <YAxis
               domain={[0, 100]}
-              ticks={[0, 25, 50, 75, 100]}
+              ticks={[0, 50, 100]}
+              width={40}
+              tickMargin={7}
+              tick={{ fill: "var(--muted-foreground)", fontSize: 11 }}
               tickLine={false}
               axisLine={false}
               tickFormatter={(value) => `${value}%`}
@@ -83,20 +91,23 @@ export function UtilizationChart({ history, metric }: UtilizationChartProps) {
               type="linear"
               stroke="var(--color-value)"
               fill="var(--color-value)"
-              fillOpacity={0.1}
+              fillOpacity={0.13}
               strokeWidth={2}
               isAnimationActive={false}
               connectNulls={false}
-              dot={hasGap ? { r: 2, fill: "var(--color-value)" } : false}
+              dot={false}
+              activeDot={{ fill: "var(--color-value)", stroke: "var(--card)" }}
             />
           </AreaChart>
         </ChartContainer>
       )}
 
-      {isStale ? (
+      {sampleCount > 0 && isStale ? (
         <p className="text-xs text-muted-foreground">No recent {metric} measurements.</p>
       ) : hasGap ? (
         <p className="text-xs text-muted-foreground">Gaps indicate interrupted sampling.</p>
+      ) : sampleCount === 1 ? (
+        <p className="text-xs text-muted-foreground">Collecting more {metric} measurements…</p>
       ) : null}
     </>
   );

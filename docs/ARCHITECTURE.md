@@ -65,6 +65,8 @@ Collecting means the first valid measurement is pending. Available data can rema
 
 ## Overview metric history
 
+Overview groups system identity, CPU and RAM utilization, mounted volumes, and developer shortcuts. The CPU query is owned by Overview and supplies both system identity and the CPU card through a single subscription. CPU and RAM cards share the utilization layout and chart. They appear side by side when the dashboard itself has at least 48 rem of space, so the sidebar can change the arrangement at a fixed window width. Native disclosures expose secondary system, memory, and volume fields. The Processes and Ports shortcuts are route links with no monitoring subscriptions.
+
 A dedicated in-memory Zustand store holds independent CPU and RAM series for the frontend session. Each series retains up to 60 valid utilization samples in the window from 60 seconds ago (exclusive) to the current time (inclusive). The mounted Overview prunes the window even when no requests succeed. Returning to Overview prunes expired samples and displays the remaining history. The store uses no persistence middleware or background timer, so it collects nothing while Overview is inactive.
 
 Each point uses the native collection time and a finite utilization value from 0% to 100%. Repeated receipt of a cached timestamp is deduplicated. Equal utilization values from different native timestamps count separately. Missing, failed, future, and expired measurements add no points. The average and peak use only retained measurements. A gap of at least two seconds between valid collections breaks the plotted line. The chart marks its last valid measurement stale at two seconds and labels each tooltip with native collection time.

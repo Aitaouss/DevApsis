@@ -7,9 +7,7 @@ import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDiskInfo } from "@/hooks/use-disk-info";
@@ -25,65 +23,57 @@ function formatCapacity(bytes: number | null) {
 function DiskVolume({ disk }: { disk: DiskInfo }) {
   const name = disk.name ?? "Unnamed volume";
   const usage = disk.usage;
-  const usageText = usage === null
-    ? "Unavailable"
-    : `${usage === 0 || usage === 100 ? usage : usage.toFixed(1)}%`;
+  const usageText = usage === null ? null : `${usage === 0 || usage === 100 ? usage : usage.toFixed(1)}%`;
+
+  const capacity = disk.used === null
+    ? (disk.total === null ? "Capacity unavailable" : `${formatCapacity(disk.total)} total · used capacity unavailable`)
+    : `${formatCapacity(disk.used)} of ${formatCapacity(disk.total)} used`;
 
   return (
-    <li className="space-y-3 py-4">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0 space-y-1">
-          <h3 className="font-medium wrap-anywhere">{name}</h3>
-          <p className="font-mono text-xs text-muted-foreground wrap-anywhere">
-            {disk.mountPoint ?? "Mount point unavailable"}
-          </p>
-        </div>
-        {(disk.isReadOnly || disk.isRemovable) && (
-          <div className="flex flex-wrap gap-1.5">
+    <li>
+      <details className="group">
+        <summary className="grid min-w-0 cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 rounded-sm px-1 py-2.5 hover:bg-muted/45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring @3xl/overview:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,.7fr)_auto] [&::-webkit-details-marker]:hidden">
+          <div className="min-w-0">
+            <p className="text-sm font-medium wrap-anywhere">{name}</p>
+            <p className="font-mono text-xs text-muted-foreground wrap-anywhere">
+              {disk.mountPoint ?? "Mount point unavailable"}
+            </p>
+          </div>
+          <div className="col-start-1 row-start-2 min-w-0 space-y-1 @3xl/overview:col-start-2 @3xl/overview:row-start-1">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs tabular-nums">
+              <span className="text-muted-foreground">{capacity}</span>
+              {usageText === null
+                ? <span className="text-muted-foreground">Utilization unavailable</span>
+                : <span className="font-medium"><span className="sr-only">Utilization </span>{usageText}</span>}
+            </div>
+            {usage !== null && (
+              <div role="progressbar" aria-label={`${name} storage utilization${disk.mountPoint ? ` at ${disk.mountPoint}` : ""}`}
+                aria-valuemin={0} aria-valuemax={100} aria-valuenow={usage} className="h-1 overflow-hidden rounded-full bg-muted">
+                <div className="h-full rounded-full bg-primary" style={{ width: `${usage}%` }} />
+              </div>
+            )}
+          </div>
+          <div className="col-start-2 row-start-2 text-right text-xs text-muted-foreground tabular-nums @3xl/overview:col-start-3 @3xl/overview:row-start-1">
+            {disk.available === null ? "Available capacity unavailable" : `${formatCapacity(disk.available)} available`}
+          </div>
+          <div className="col-start-2 row-start-1 flex flex-wrap items-center justify-end gap-1.5 @3xl/overview:col-start-4">
             {disk.isReadOnly && <Badge variant="outline">Read-only</Badge>}
             {disk.isRemovable && <Badge variant="outline">Removable</Badge>}
+            <span className="sr-only">Volume details</span>
+            <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-open:rotate-180" />
           </div>
-        )}
-      </div>
-
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm tabular-nums">
-        <p className="text-muted-foreground">
-          {disk.used === null
-            ? (disk.total === null ? "Capacity unavailable" : `${formatCapacity(disk.total)} total. Used capacity unavailable.`)
-            : `${formatCapacity(disk.used)} used of ${formatCapacity(disk.total)}`}
-        </p>
-        <p className="font-medium">
-          <span className="sr-only">Utilization: </span>{usageText}
-        </p>
-      </div>
-
-      {usage !== null && (
-        <div
-          className="h-2 overflow-hidden rounded-full bg-muted"
-          role="progressbar"
-          aria-label={`${name} storage utilization${disk.mountPoint ? ` at ${disk.mountPoint}` : ""}`}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={usage}
-        >
-          <div className="h-full rounded-full bg-primary" style={{ width: `${usage}%` }} />
-        </div>
-      )}
-
-      <dl className="grid grid-cols-3 gap-x-3 gap-y-1 text-xs">
-        <div className="min-w-0 space-y-1">
-          <dt className="text-muted-foreground">Available</dt>
-          <dd className="font-medium tabular-nums wrap-anywhere">{formatCapacity(disk.available)}</dd>
-        </div>
-        <div className="min-w-0 space-y-1">
-          <dt className="text-muted-foreground">Filesystem</dt>
-          <dd className="font-medium wrap-anywhere">{disk.fileSystem ?? "Unavailable"}</dd>
-        </div>
-        <div className="min-w-0 space-y-1">
-          <dt className="text-muted-foreground">Disk kind</dt>
-          <dd className="font-medium">{disk.kind?.toUpperCase() ?? "Unknown"}</dd>
-        </div>
-      </dl>
+        </summary>
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-md bg-muted/40 px-3 py-2 mb-2 text-xs">
+          <div className="min-w-0">
+            <dt className="text-muted-foreground">Filesystem</dt>
+            <dd className="font-mono font-medium wrap-anywhere">{disk.fileSystem ?? "Unavailable"}</dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-muted-foreground">Media kind</dt>
+            <dd className="font-medium">{disk.kind?.toUpperCase() ?? "Unknown"}</dd>
+          </div>
+        </dl>
+      </details>
     </li>
   );
 }
@@ -112,16 +102,21 @@ export function DiskCard({ now }: { now: number }) {
   const remainingCount = volumes.length - visibleVolumeCount;
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <HardDrive aria-hidden="true" className="size-4" />
-          Disk monitoring
-        </CardTitle>
-        <CardDescription>Mounted volumes can share storage capacity, including on APFS.</CardDescription>
+    <Card size="sm" className="min-w-0 gap-2 rounded-lg">
+      <CardHeader className="gap-1.5">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <h2 className="flex items-center gap-2 text-sm font-semibold">
+            <HardDrive aria-hidden="true" className="size-4 text-primary" />
+            Mounted storage
+          </h2>
+          {data && (
+            <MonitoringTimestamps sampledAt={data.sampledAt} receivedAt={dataUpdatedAt} now={now}
+              interval={monitoringInterval.disk} failed={refreshFailed} compact />
+          )}
+        </div>
       </CardHeader>
 
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-2">
         {(isLoadingError || refreshFailed) && (
           <div className="space-y-3">
             <p role="status" className="text-sm text-destructive">
@@ -151,10 +146,9 @@ export function DiskCard({ now }: { now: number }) {
 
         {data !== undefined && (
           <>
-            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm">
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs">
               <p className="font-medium">{data.disks.length} mounted {data.disks.length === 1 ? "volume" : "volumes"}</p>
-              <MonitoringTimestamps sampledAt={data.sampledAt} receivedAt={dataUpdatedAt} now={now}
-                interval={monitoringInterval.disk} failed={refreshFailed} />
+              <p className="text-muted-foreground">Volumes can share APFS capacity. Available space may include reclaimable storage.</p>
             </div>
 
             {volumes.length === 0 ? (

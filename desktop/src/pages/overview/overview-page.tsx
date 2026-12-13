@@ -1,98 +1,61 @@
-import { Monitor } from "lucide-react";
+import { Activity, ArrowUpRight, Network } from "lucide-react";
 import { useEffect } from "react";
-
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-  CardContent,
-} from "@/components/ui/card";
+import { Link } from "react-router";
 
 import { CpuCard } from "@/components/system/cpu-card";
 import { DiskCard } from "@/components/system/disk-card";
 import { MemoryCard } from "@/components/system/memory-card";
-
-import { Skeleton } from "@/components/ui/skeleton";
-import { Button } from "@/components/ui/button";
-import { useSystemInfo } from "@/hooks/use-system-info";
-
+import { useCpuInfo } from "@/hooks/use-cpu-info";
 import { useMonitoringClock } from "@/hooks/use-monitoring-clock";
 import { metricHistoryStore } from "@/stores/metric-history.store";
 
+import { SystemIdentity } from "./system-identity";
+
+const shortcuts = [
+  { to: "/processes", title: "Processes", description: "Inspect running processes and their resource use.", icon: Activity },
+  { to: "/ports", title: "Ports", description: "Inspect local TCP listeners and UDP bindings.", icon: Network },
+];
+
 export function OverviewPage() {
   const now = useMonitoringClock();
+  const cpu = useCpuInfo();
+
   useEffect(() => {
     metricHistoryStore.getState().prune(Date.now());
   }, [now]);
 
-  const { data, isPending, isError, refetch } = useSystemInfo();
-
-  const fields = [
-    { label: "Hostname", value: data?.hostname },
-    { label: "Operating system", value: data?.os },
-    { label: "OS version", value: data?.osVersion },
-    { label: "Architecture", value: data?.architecture },
-    { label: "Kernel version", value: data?.kernelVersion },
-    { label: "System family", value: data?.family },
-    { label: "Physical cores", value: data?.physicalCores },
-  ];
-
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Overview</h1>
+    <div className="@container/overview mx-auto max-w-[90rem] space-y-4">
+      <h1 className="text-xl font-semibold tracking-tight">Overview</h1>
 
-        <p className="mt-1 text-sm text-muted-foreground">
-          Your development environment at a glance.
-        </p>
+      <SystemIdentity cpu={cpu.data} />
+
+      <div className="grid grid-cols-1 gap-3 @[48rem]/overview:grid-cols-2">
+        <CpuCard now={now} query={cpu} />
+        <MemoryCard now={now} />
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Monitor className="size-4" />
-            System information
-          </CardTitle>
-
-          <CardDescription>
-            Machine information retrieved from the native engine.
-          </CardDescription>
-        </CardHeader>
-
-        <CardContent>
-          {isError ? (
-            <div className="space-y-3">
-              <p className="text-sm text-destructive">
-                Failed to retrieve system information.
-              </p>
-
-              <Button variant="outline" onClick={() => void refetch()}>
-                Retry
-              </Button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 gap-6 lg:grid-cols-3">
-              {fields.map((field) => (
-                <div key={field.label} className="min-w-0 space-y-1">
-                  <p className="text-xs text-muted-foreground">{field.label}</p>
-
-                  {isPending ? (
-                    <Skeleton className="h-5 w-24" />
-                  ) : (
-                    <p className="break-all text-sm font-medium">
-                      {field.value ?? "Unavailable"}
-                    </p>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-      <CpuCard now={now} />
-      <MemoryCard now={now} />
       <DiskCard now={now} />
+
+      <nav aria-labelledby="developer-tools-heading" className="space-y-2">
+        <h2 id="developer-tools-heading" className="text-sm font-medium text-muted-foreground">Developer tools</h2>
+        <div className="grid grid-cols-1 gap-3 @lg/overview:grid-cols-2">
+          {shortcuts.map(({ to, title, description, icon: Icon }) => (
+            <Link
+              key={to}
+              to={to}
+              className="group flex min-w-0 items-center gap-3 rounded-lg border bg-card p-3 hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
+              <Icon aria-hidden="true" className="size-4 shrink-0 text-primary" />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium">{title}</p>
+                <p className="text-xs text-muted-foreground">{description}</p>
+              </div>
+              <ArrowUpRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" />
+            </Link>
+          ))}
+        </div>
+      </nav>
     </div>
   );
 }

@@ -1,181 +1,61 @@
-import { MemoryStick } from "lucide-react";
+import { ChevronDown, MemoryStick } from "lucide-react";
 
-import { MonitoringTimestamps } from "@/components/system/monitoring-timestamps";
-import { UtilizationChart } from "@/components/system/utilization-chart";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
+import { UtilizationCard } from "@/components/system/utilization-card";
 import { useMemoryInfo } from "@/hooks/use-memory-info";
 import { useMetricHistory } from "@/hooks/use-metric-history";
 import { formatBytes } from "@/lib/format-bytes";
-
 import { monitoringInterval, monitoringRefreshFailed } from "@/lib/monitoring";
 
 export function MemoryCard({ now }: { now: number }) {
-  const {
-    data,
-    dataUpdatedAt,
-    failureCount,
-    isFetching,
-    isLoadingError,
-    isPending,
-    isRefetchError,
-    refetch,
-  } = useMemoryInfo();
-
+  const { data, dataUpdatedAt, failureCount, isFetching, isLoadingError, isPending, isRefetchError, refetch } = useMemoryInfo();
   const hasRam = data !== undefined && Number.isFinite(data.total) && data.total > 0;
   const reportedUsage = data?.usage;
-  const usage =
-    hasRam &&
-    typeof reportedUsage === "number" &&
-    Number.isFinite(reportedUsage) &&
-    reportedUsage >= 0 &&
-    reportedUsage <= 100
-      ? reportedUsage
-      : null;
-  const refreshFailed = monitoringRefreshFailed(data !== undefined, isRefetchError, failureCount);
+  const usage = hasRam && typeof reportedUsage === "number" && Number.isFinite(reportedUsage) &&
+    reportedUsage >= 0 && reportedUsage <= 100 ? reportedUsage : null;
   const history = useMetricHistory("memory", usage, data?.sampledAt ?? null, now);
-  const { average, peak, sampleCount, durationMs } = history;
+  const refreshFailed = monitoringRefreshFailed(data !== undefined, isRefetchError, failureCount);
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <MemoryStick aria-hidden="true" className="size-4" />
-          Memory monitoring
-        </CardTitle>
-        <CardDescription>Physical memory and swap usage.</CardDescription>
-      </CardHeader>
-
-      <CardContent className="space-y-6">
-        {(isLoadingError || refreshFailed) && (
-          <div className="space-y-3">
-            <p role="status" className="text-sm text-destructive">
-              {refreshFailed
-                ? "Memory refresh failed. Showing the last successful readings."
-                : "Failed to retrieve memory information."}
-            </p>
-            <Button
-              variant="outline"
-              aria-label="Retry memory refresh"
-              disabled={isFetching}
-              onClick={() => void refetch({ cancelRefetch: false })}
-            >
-              Retry
-            </Button>
-          </div>
-        )}
-
-        {isPending && (
-          <div className="space-y-3" role="status">
-            <span className="sr-only">Loading memory information.</span>
-            <Skeleton className="h-8 w-24" />
-            <Skeleton className="h-4 w-40" />
-            <Skeleton className="h-2 w-full" />
-          </div>
-        )}
-
-        {data && (
-          <>
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <span className="text-sm text-muted-foreground">Memory utilization</span>
-                {usage === null ? (
-                  <span className="text-sm font-medium">Unavailable</span>
-                ) : (
-                  <span className="text-3xl font-semibold tabular-nums">
-                    {usage === 0 ? "0" : usage.toFixed(1)}%
-                  </span>
-                )}
-              </div>
-
-              {usage !== null && (
-                <div
-                  className="h-2 overflow-hidden rounded-full bg-muted"
-                  role="progressbar"
-                  aria-label="Memory utilization"
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={usage}
-                >
-                  <div
-                    className="h-full rounded-full bg-primary motion-safe:transition-[width] motion-safe:duration-500"
-                    style={{ width: `${usage}%` }}
-                  />
-                </div>
-              )}
-
-              <p className="text-sm text-muted-foreground tabular-nums">
-                {hasRam
-                  ? `${formatBytes(data.used)} used of ${formatBytes(data.total)}`
-                  : "Physical memory is unavailable."}
-              </p>
+    <UtilizationCard
+      title="Memory"
+      metric="RAM"
+      icon={MemoryStick}
+      usage={usage}
+      history={history}
+      collecting={isPending}
+      loadingFailed={isLoadingError}
+      refreshFailed={refreshFailed}
+      isFetching={isFetching}
+      retry={() => void refetch({ cancelRefetch: false })}
+      description={data && (hasRam ? `${formatBytes(data.used)} of ${formatBytes(data.total)} used` : "Physical memory is unavailable")}
+      timing={data && { sampledAt: data.sampledAt, receivedAt: dataUpdatedAt, now, interval: monitoringInterval.memory, available: hasRam }}
+    >
+      {data && (
+        <details className="group border-t pt-1.5">
+          <summary className="flex w-fit cursor-pointer list-none items-center gap-2 rounded-sm px-1 py-0.5 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+            <ChevronDown aria-hidden="true" className="size-3.5 group-open:rotate-180" />
+            Memory details
+          </summary>
+          <dl className="grid grid-cols-2 gap-x-3 gap-y-2 pt-2">
+            <div>
+              <dt className="text-xs text-muted-foreground">Available memory</dt>
+              <dd className="text-xs font-medium tabular-nums">{hasRam ? formatBytes(data.available) : "Unavailable"}</dd>
+              <dd className="text-xs text-muted-foreground">Usable by apps</dd>
             </div>
-
-            <dl className="grid grid-cols-2 gap-4 border-t pt-4 lg:grid-cols-4">
-              {[
-                { label: "Total physical memory", bytes: data.total },
-                { label: "Used memory", bytes: data.used },
-                { label: "Available memory", bytes: data.available, detail: "Usable by apps" },
-                { label: "Free memory", bytes: data.free, detail: "Currently unused" },
-              ].map(({ label, bytes, detail }) => (
-                <div key={label} className="min-w-0 space-y-1">
-                  <dt className="text-xs text-muted-foreground">{label}</dt>
-                  <dd className="break-words text-sm font-medium tabular-nums">
-                    {hasRam ? formatBytes(bytes) : "Unavailable"}
-                  </dd>
-                  {detail && <dd className="text-xs text-muted-foreground">{detail}</dd>}
-                </div>
-              ))}
-            </dl>
-
-            <dl className="grid gap-4 border-t pt-4 sm:grid-cols-2">
-              <div className="space-y-1">
-                <dt className="text-xs text-muted-foreground">Swap</dt>
-                <dd className="text-sm font-medium tabular-nums">
-                  {data.swapTotal === 0
-                    ? "No swap capacity reported"
-                    : `${formatBytes(data.swapUsed)} used of ${formatBytes(data.swapTotal)}`}
-                </dd>
-              </div>
-            </dl>
-
-            <MonitoringTimestamps sampledAt={data.sampledAt} receivedAt={dataUpdatedAt} now={now}
-              interval={monitoringInterval.memory} failed={refreshFailed} available={hasRam} />
-
-            <section aria-label="RAM utilization history" className="space-y-4 border-t pt-4">
-              <h3 className="text-sm font-medium">RAM utilization history</h3>
-              <dl className="grid grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <dt className="text-xs text-muted-foreground">Average</dt>
-                  <dd className="text-xl font-semibold tabular-nums">
-                    {average === null ? "—" : `${average.toFixed(1)}%`}
-                  </dd>
-                </div>
-                <div className="space-y-1">
-                  <dt className="text-xs text-muted-foreground">Peak</dt>
-                  <dd className="text-xl font-semibold tabular-nums">
-                    {peak === null ? "—" : `${peak.toFixed(1)}%`}
-                  </dd>
-                </div>
-              </dl>
-
-              <UtilizationChart history={history} metric="RAM" />
-
-              <div className="flex flex-wrap justify-between gap-x-4 text-xs text-muted-foreground">
-                <span>Last {durationMs / 1000} seconds</span>
-                <span>{sampleCount} retained {sampleCount === 1 ? "sample" : "samples"}</span>
-              </div>
-            </section>
-          </>
-        )}
-      </CardContent>
-    </Card>
+            <div>
+              <dt className="text-xs text-muted-foreground">Free memory</dt>
+              <dd className="text-xs font-medium tabular-nums">{hasRam ? formatBytes(data.free) : "Unavailable"}</dd>
+              <dd className="text-xs text-muted-foreground">Currently unused</dd>
+            </div>
+            <div className="col-span-2">
+              <dt className="text-xs text-muted-foreground">Swap</dt>
+              <dd className="text-xs font-medium tabular-nums">
+                {data.swapTotal === 0 ? "No swap capacity reported" : `${formatBytes(data.swapUsed)} used of ${formatBytes(data.swapTotal)}`}
+              </dd>
+            </div>
+          </dl>
+        </details>
+      )}
+    </UtilizationCard>
   );
 }
