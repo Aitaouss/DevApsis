@@ -1,0 +1,5 @@
+
+# Local tool state
+.pnpm-store/
+.context-mode/
+context.db*

@@ -23,7 +23,13 @@ Version 1.0 draft. MUST = beta release gate; SHOULD = desirable beta improvement
 | PRIV-01 | MUST run core offline | No account, analytics, paid API or remote dependency for core operations |
 | EXP-01 | SHOULD export sanitized diagnostic reports | Preview report; redact paths and secret-bearing data; user chooses destination |
 
-## Initial diagnostic rules
+## Phase 2 implementation status
+
+- **Implemented on macOS Apple silicon.** SYS-01 includes live CPU/RAM, in-memory 60-second charts and mounted volume capacity. SYS-02 includes visible process discovery. SYS-03 and RUN-03 include visible TCP listeners and UDP bindings, with ownership and coverage limits. PRIV-01 applies to these core operations.
+- **Partially implemented.** UI-01 includes working Overview, Processes, Ports and Settings. Projects, Logs and Doctor are placeholders. DATA-01 currently applies only to local UI preferences. SQLite is planned.
+- **Planned.** Project intelligence (PRJ), managed launch and termination (RUN-01 and RUN-02), live logs (LOG), diagnostics (DIA) and sanitized exports (EXP).
+
+## Planned diagnostic rules
 - PORT_001: configured TCP endpoint conflicts with a listener, accounting for address/family; existing expected service is not a conflict.
 - RUNTIME_001: required executable not found in configured runtime environment.
 - RUNTIME_002: discovered version violates a supported declared constraint; unsupported syntax yields unknown.

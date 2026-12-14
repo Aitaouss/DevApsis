@@ -1,12 +1,15 @@
 import type { LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 
 import { MonitoringTimestamps } from "@/components/system/monitoring-timestamps";
-import { UtilizationChart } from "@/components/system/utilization-chart";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { MetricHistory } from "@/lib/metric-history";
+
+const UtilizationChart = lazy(() =>
+  import("@/components/system/utilization-chart").then(({ UtilizationChart }) => ({ default: UtilizationChart })),
+);
 
 type UtilizationCardProps = {
   title: string;
@@ -85,7 +88,9 @@ export function UtilizationCard({
           </div>
         ) : <div aria-hidden="true" className="h-1" />}
 
-        <UtilizationChart history={history} metric={metric} unavailable={!collecting && usage === null} />
+        <Suspense fallback={<div className="h-32" />}>
+          <UtilizationChart history={history} metric={metric} unavailable={!collecting && usage === null} />
+        </Suspense>
 
         <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 border-t pt-2">
           {timing && <MonitoringTimestamps {...timing} compact failed={refreshFailed} />}

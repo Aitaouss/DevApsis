@@ -2,35 +2,10 @@
 <html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>DevApsis</title>
-    <script>
-      (() => {
-        let theme = "dark";
-
-        try {
-          const saved = JSON.parse(
-            localStorage.getItem("devapsis-preferences") || "{}",
-          );
-
-          theme = saved.state?.theme || "dark";
-        } catch {
-          theme = "dark";
-        }
-
-        const resolved =
-          theme === "system"
-            ? window.matchMedia("(prefers-color-scheme: dark)").matches
-              ? "dark"
-              : "light"
-            : theme;
-
-        document.documentElement.classList.toggle("dark", resolved === "dark");
-
-        document.documentElement.style.colorScheme = resolved;
-      })();
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
 
   <body>

@@ -18,7 +18,7 @@ export function UtilizationChart({ history, metric, unavailable }: UtilizationCh
   const { points, sampleCount, hasGap, isStale, durationMs, windowStart, windowEnd } = history;
   const label = `${metric} utilization`;
   const chartConfig = {
-    value: { label, color: "var(--primary)" },
+    value: { label },
   } satisfies ChartConfig;
   const ticks = [windowStart, windowStart + durationMs / 2, windowEnd];
 
@@ -89,14 +89,14 @@ export function UtilizationChart({ history, metric, unavailable }: UtilizationCh
             <Area
               dataKey="value"
               type="linear"
-              stroke="var(--color-value)"
-              fill="var(--color-value)"
+              stroke="var(--primary)"
+              fill="var(--primary)"
               fillOpacity={0.13}
               strokeWidth={2}
               isAnimationActive={false}
               connectNulls={false}
               dot={false}
-              activeDot={{ fill: "var(--color-value)", stroke: "var(--card)" }}
+              activeDot={{ fill: "var(--primary)", stroke: "var(--card)" }}
             />
           </AreaChart>
         </ChartContainer>

@@ -27,7 +27,7 @@ Use the emerald mark on neutral backgrounds. Use the monochrome mark when color 
 
 ## Interface
 
-Use Geist Sans for UI and Geist Mono or JetBrains Mono for code, with system fallbacks. Use subtle borders, compact spacing and clear keyboard focus. Color must not be the only signal for warnings, errors or status. Use readable labels and test contrast in context. No fonts are bundled.
+The desktop bundles Geist Variable Sans for UI. Monospace text uses the configured system fallback stack. Use subtle borders, compact spacing and clear keyboard focus. Color must not be the only signal for warnings, errors or status. Use readable labels and test contrast in context.
 
 ## Release notes
 

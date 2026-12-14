@@ -1,59 +1,15 @@
-# DevApsis
+# DevApsis desktop
 
-**Your development environment. Under control.**
+Run these commands from this directory on the verified macOS Apple silicon platform. See the [repository README](../README.md) for prerequisites and supported scope.
 
-DevApsis is an open-source, local-first desktop application for discovering, managing and diagnosing development environments.
-
-## Vision
-
-A unified command center for software developers to manage projects, processes, ports, development services and system resources — without relying on cloud infrastructure.
-
-## Development status
-
-DevApsis is currently under active development. The desktop foundation is implemented, and native system monitoring is the next milestone.
-
-## Technology stack
-
-- Rust
-- Tauri 2
-- React
-- TypeScript
-- Vite
-- Tailwind CSS
-- shadcn/ui
-- Zustand
-- TanStack Query
-
-## Getting started
-
-### Prerequisites
-
-- Node.js
-- pnpm
-- Rust and Cargo
-- Platform-specific Tauri prerequisites
-
-### Development
-
-```bash
-git clone https://github.com/Aitaouss/DevApsis.git
-cd DevApsis/desktop
-pnpm install
+```sh
+pnpm install --frozen-lockfile
 pnpm tauri dev
+pnpm build
+pnpm test
+pnpm tauri build --bundles app
 ```
 
-## Principles
+The Vite development server uses port 1420. The packaged build uses bundled assets and is written to `src-tauri/target/release/bundle/macos/DevApsis.app`.
 
-- Free and open-source.
-- Local-first architecture.
-- No mandatory accounts.
-- No required cloud services.
-- Privacy and security by design.
-
-## Documentation
-
-See the `docs/` directory for product requirements, architecture, security standards and the development roadmap.
-
-## License
-
-MIT © 2026 Aimen Taoussi
+From `src-tauri/`, run `cargo fmt --all -- --check`, `cargo check --locked`, `cargo test --locked`, and `cargo clippy --locked --all-targets -- -D warnings`. The native port test needs access to ordinary loopback sockets. Frontend tests use Node’s built-in runner and its TypeScript support.

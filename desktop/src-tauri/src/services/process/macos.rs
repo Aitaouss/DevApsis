@@ -3,15 +3,17 @@ use super::{cpu_interval_is_ready, display_name, process_identity, valid_cpu};
 use crate::models::process::{ProcessInfo, ProcessStatus};
 use std::collections::HashMap;
 use std::ffi::c_void;
-use std::mem::{MaybeUninit, size_of, size_of_val};
+use std::mem::size_of;
 use std::ptr;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const PROC_PIDTASKALLINFO: i32 = 2;
 const PROC_PIDTBSDINFO: i32 = 3;
+const MAX_PID_SLOTS: usize = 1_048_576;
 
 // Darwin SDK ABI. Unused fields are included to preserve the layout.
 #[repr(C)]
+#[derive(Default)]
 struct BsdInfo {
     flags: u32,
     status: u32,
@@ -27,6 +29,7 @@ struct BsdInfo {
 }
 
 #[repr(C)]
+#[derive(Default)]
 struct TaskInfo {
     virtual_size: u64,
     resident_size: u64,
@@ -39,6 +42,7 @@ struct TaskInfo {
 }
 
 #[repr(C)]
+#[derive(Default)]
 struct TaskAllInfo {
     bsd: BsdInfo,
     task: TaskInfo,
@@ -56,6 +60,7 @@ unsafe extern "C" {
     fn proc_listallpids(buffer: *mut c_void, size: i32) -> i32;
     fn proc_pidinfo(pid: i32, flavor: i32, arg: u64, buffer: *mut c_void, size: i32) -> i32;
     fn mach_timebase_info(info: *mut MachTimebase) -> i32;
+    fn __error() -> *mut i32;
 }
 
 #[derive(Default)]
@@ -134,33 +139,54 @@ impl Sampler {
 }
 
 pub(in crate::services) fn list_pids() -> Result<Vec<i32>, String> {
-    // SAFETY: a null buffer and zero length request the expected PID count.
-    let count = unsafe { proc_listallpids(ptr::null_mut(), 0) };
-    if count <= 0 {
-        return if count == 0 {
-            Ok(Vec::new())
-        } else {
-            Err("Could not list local processes".to_string())
-        };
+    // SAFETY: errno is thread-local. A null buffer and zero length request
+    // the expected PID count without writing into an application buffer.
+    let (count, errno) = unsafe {
+        *__error() = 0;
+        let count = proc_listallpids(ptr::null_mut(), 0);
+        (count, *__error())
+    };
+    let count = pid_count(count, errno, MAX_PID_SLOTS)?;
+    if count == 0 {
+        return Ok(Vec::new());
     }
 
-    let mut capacity = count as usize + 128;
+    let mut capacity = (count + 128).min(MAX_PID_SLOTS);
     for _ in 0..3 {
-        let mut pids = vec![0; capacity];
-        let size = i32::try_from(size_of_val(pids.as_slice()))
+        let size = i32::try_from(capacity * size_of::<i32>())
             .map_err(|_| "Process list is too large".to_string())?;
-        // SAFETY: the buffer is writable for size bytes and aligned for pid_t.
-        let count = unsafe { proc_listallpids(pids.as_mut_ptr().cast(), size) };
-        let count =
-            usize::try_from(count).map_err(|_| "Could not list local processes".to_string())?;
+        let mut pids = vec![0_i32; capacity];
+        // SAFETY: errno is thread-local, and the initialized PID buffer is
+        // aligned for pid_t and writable for size bytes.
+        let (count, errno) = unsafe {
+            *__error() = 0;
+            let count = proc_listallpids(pids.as_mut_ptr().cast(), size);
+            (count, *__error())
+        };
+        let count = pid_count(count, errno, capacity)?;
         if count < capacity {
             pids.truncate(count);
             pids.retain(|pid| *pid > 0);
             return Ok(pids);
         }
-        capacity *= 2;
+        if capacity == MAX_PID_SLOTS {
+            break;
+        }
+        capacity = (capacity * 2).min(MAX_PID_SLOTS);
     }
     Err("Process list changed too quickly to collect".to_string())
+}
+
+fn pid_count(returned: i32, errno: i32, capacity: usize) -> Result<usize, String> {
+    let count =
+        usize::try_from(returned).map_err(|_| "Could not list local processes".to_string())?;
+    if count == 0 && errno != 0 {
+        return Err("Could not list local processes".to_string());
+    }
+    if count > capacity {
+        return Err("Invalid local process list size".to_string());
+    }
+    Ok(count)
 }
 
 pub(in crate::services) fn read_process_identity(pid: i32) -> Option<(u64, Option<String>)> {
@@ -175,17 +201,14 @@ pub(in crate::services) fn read_process_identity(pid: i32) -> Option<(u64, Optio
     ))
 }
 
-unsafe fn read_info<T>(pid: i32, flavor: i32) -> Option<T> {
-    let mut record = MaybeUninit::<T>::uninit();
-    let size = size_of::<T>() as i32;
-    // SAFETY: the caller pairs flavor with an integer-only ABI record of this size.
-    let count = unsafe { proc_pidinfo(pid, flavor, 0, record.as_mut_ptr().cast(), size) };
-    if count == size {
-        // SAFETY: libproc returned the full record.
-        Some(unsafe { record.assume_init() })
-    } else {
-        None
-    }
+/// Safety: T must be the integer-only Darwin ABI record for the requested flavor.
+unsafe fn read_info<T: Default>(pid: i32, flavor: i32) -> Option<T> {
+    let mut record = T::default();
+    let size = i32::try_from(size_of::<T>()).ok()?;
+    // SAFETY: the caller pairs flavor with its ABI record. The pointer is
+    // aligned for that record and writable for size bytes.
+    let count = unsafe { proc_pidinfo(pid, flavor, 0, ptr::from_mut(&mut record).cast(), size) };
+    (count == size).then_some(record)
 }
 
 fn read_timebase() -> Option<f64> {
@@ -240,6 +263,15 @@ fn process_status(status: u32, running_threads: Option<i32>) -> Option<ProcessSt
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn distinguishes_empty_pid_lists_from_failed_or_oversized_responses() {
+        assert_eq!(pid_count(0, 0, 4), Ok(0));
+        assert_eq!(pid_count(4, 0, 4), Ok(4));
+        assert!(pid_count(0, 1, 4).is_err());
+        assert!(pid_count(-1, 0, 4).is_err());
+        assert!(pid_count(5, 0, 4).is_err());
+    }
 
     #[test]
     fn computes_a_multicore_percentage_and_rejects_regressing_counters() {

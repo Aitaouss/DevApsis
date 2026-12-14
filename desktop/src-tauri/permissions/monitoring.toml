@@ -1,0 +1,12 @@
+[[permission]]
+identifier = "allow-monitoring"
+description = "Read-only monitoring commands exposed to the local main webview"
+commands.allow = [
+  "get_platform",
+  "get_system_info",
+  "get_cpu_info",
+  "get_memory_info",
+  "get_disk_info",
+  "get_process_info",
+  "get_port_info",
+]

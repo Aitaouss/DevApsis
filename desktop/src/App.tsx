@@ -1,10 +1,18 @@
+import { lazy, Suspense } from "react";
 import { Routes, Route, Navigate } from "react-router";
 import { AppLayout } from "@/layouts/app-layout";
 import { PagePlaceholder } from "@/components/shared/page-placeholder";
-import { SettingsPage } from "@/pages/settings/settings-page";
 import { OverviewPage } from "@/pages/overview/overview-page";
-import { ProcessesPage } from "@/pages/processes/processes-page";
-import { PortsPage } from "@/pages/ports/ports-page";
+
+const SettingsPage = lazy(() =>
+  import("@/pages/settings/settings-page").then(({ SettingsPage }) => ({ default: SettingsPage })),
+);
+const ProcessesPage = lazy(() =>
+  import("@/pages/processes/processes-page").then(({ ProcessesPage }) => ({ default: ProcessesPage })),
+);
+const PortsPage = lazy(() =>
+  import("@/pages/ports/ports-page").then(({ PortsPage }) => ({ default: PortsPage })),
+);
 
 const pages = [
   {
@@ -44,6 +52,10 @@ const pages = [
   },
 ];
 
+function RouteLoading() {
+  return <p role="status" className="text-sm text-muted-foreground">Loading view…</p>;
+}
+
 function App() {
   return (
     <Routes>
@@ -56,11 +68,11 @@ function App() {
               page.path === "/" ? (
                 <OverviewPage />
               ) : page.path === "/settings" ? (
-                <SettingsPage />
+                <Suspense fallback={<RouteLoading />}><SettingsPage /></Suspense>
               ) : page.path === "/processes" ? (
-                <ProcessesPage />
+                <Suspense fallback={<RouteLoading />}><ProcessesPage /></Suspense>
               ) : page.path === "/ports" ? (
-                <PortsPage />
+                <Suspense fallback={<RouteLoading />}><PortsPage /></Suspense>
               ) : (
                 <PagePlaceholder
                   title={page.title}

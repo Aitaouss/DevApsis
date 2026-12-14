@@ -17,7 +17,6 @@ pub fn run() {
         .manage(SystemState::default())
         .manage(ProcessState::default())
         .manage(PortDiscovery::default())
-        .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             get_platform,
             get_system_info,

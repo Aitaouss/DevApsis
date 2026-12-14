@@ -1,22 +1,21 @@
-# DevApsis — Security and privacy policy
+# DevApsis security and privacy
 
-Version 1.0 draft. Applies to design and implementation; not a completed security audit.
+## Current boundaries
 
-## Threat model
-Untrusted repositories, malicious manifests and scripts, unsafe IPC calls, symlink/path traversal, PID reuse, secret leakage through logs and exports, compromised dependencies and release artifacts. The app runs with the user's permissions; it is not a sandbox for untrusted project code.
+DevApsis runs read-only monitoring locally with standard user privileges. Normal monitoring requires no accounts, paid APIs, external services, telemetry, or transmission of monitoring data. Theme and sidebar preferences are stored locally. Process and port snapshots and CPU and RAM histories are held in memory.
 
-## Mandatory controls
-1. Read-only discovery by default. Scan only explicitly approved roots for project files; bound traversal and file sizes; avoid following symlinks outside approved roots. No repository scripts execute during discovery.
-2. Minimal Tauri capabilities and restrictive CSP; no remote web content in privileged windows; no generic shell, arbitrary file access or arbitrary command IPC. Validate inputs in Rust independently of UI.
-3. Command trust: display executable, arguments, cwd and relevant environment source before approval. Fingerprint command definition and relevant launcher manifests; require renewed approval on changes. A trusted command can still run arbitrary project code; disclose this limitation. Never implicitly invoke a shell; shell-dependent workflows deferred or explicitly designed later.
-4. Process control: manage only app-owned runs in beta. Verify identity and ownership before signals; use graceful termination, explicit force escalation, no broad kill-by-name/port. Handle process groups carefully and never assume every child is safely owned.
-5. Secrets: never store raw secret values in SQLite, diagnostics or telemetry. Read only approved configuration sources. Avoid displaying full process arguments/environments by default. Logs may contain secrets emitted by user commands; best-effort redaction is not a guarantee. Keep logs in memory by default; sanitized export requires preview and explicit consent.
-6. No admin/root requirement for core. Missing permissions are an unknown/partial result; never bypass system protections.
-7. No default network telemetry or automatic uploads. Optional update checks and sponsor links are separate, disclosed actions. No remote repair services. Core works offline.
-8. Dependency and release integrity: pinned lockfiles, review dependency licenses and vulnerabilities, least-privilege CI, protect signing keys, publish hashes, verify updater signatures if introduced. Never distribute secrets in artifacts.
+The macOS process collector maps fixed-size BSD and task metadata. It does not request environment variables, full command lines, process memory contents, or executable paths. The socket collector reads local descriptor and endpoint metadata. It does not capture packets or read payloads. Permission failures and races can limit discovery. An endpoint owner can be unknown, and a local bind does not establish external reachability. macOS Apple silicon is the verified platform. The Linux process adapter and other build targets have not received end-to-end platform verification.
 
-## Abuse and regression tests
-Attempt path escape via symlink; import malicious manifest and verify no execution; tamper with command after approval; inject shell metacharacters in arguments; exercise PID identity mismatch and unrelated listener; test inaccessible process and huge logs; verify secret-like values are absent from diagnostics/exports; inspect IPC permissions; test offline operation. Critical/high unresolved issues block release.
+## WebView boundary
 
-## Vulnerability reporting
-Before public beta, enable GitHub private vulnerability reporting or publish a dedicated security contact. Do not post exploit details in public issues before coordinated remediation. Publish supported versions and disclosure process at release. No response-time SLA promised before maintainer approval.
+The local `main` window has the `allow-monitoring` capability. It allows seven explicit app commands for platform, system, CPU, memory, disks, processes, and ports. There are no default core plugin grants, opener grants, remote origins, or generic execution commands. The application manifest enforces custom command permissions. The Rust code still owns the inputs, collection scope, and result validation.
+
+Production CSP starts at `default-src 'none'`. Scripts, styles, and fonts come from the packaged origin. Images also permit embedded data URLs for bundled UI assets. Connection sources are limited to Tauri's IPC transports, `ipc:` and `http://ipc.localhost`. Framing, objects, base URL overrides, and form submission are disabled. The theme bootstrap is a bundled local script, and chart styling uses bundled CSS variables. The separate development policy permits Vite's inline React Refresh script, injected styles, and loopback HMR. These exceptions are for the local development server. See [Tauri's CSP documentation](https://tauri.app/security/csp/).
+
+## Phase 2 dependency review
+
+The December 13, 2026 pnpm audit returned no advisories for the locked JavaScript dependency tree. An OSV query of the locked crates.io versions returned [RUSTSEC-2026-0543](https://rustsec.org/advisories/RUSTSEC-2026-0543.html) for `chrono` 0.4.45. This is an informational maintenance notice with no patched version. The dependency is in the cross-platform lockfile but is absent from the verified Apple silicon Cargo graph. Recheck applicability when expanding verified platform support.
+
+## Reporting a vulnerability
+
+Use the repository’s [Security tab](https://github.com/Aitaouss/DevApsis/security) to report privately if GitHub private vulnerability reporting is available. If it is unavailable, open an issue asking maintainers for a private reporting channel and withhold sensitive details. Include the affected commit or version, platform, and impact in the private report. Share sanitized evidence and omit credentials, local runtime data, and personal information. A public release disclosure process and response SLA remain to be established.

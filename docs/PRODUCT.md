@@ -1,6 +1,8 @@
 # DevApsis — Product vision
 
-Version: 1.0 draft | Status: proposed baseline for owner approval
+Version 1.0 draft
+
+**Current implementation.** The desktop shell and local, read-only system, process, and endpoint monitoring are implemented. The project and command workflows below describe planned product direction.
 
 ## Mission
 Give software engineers one local command center to discover, diagnose and safely control their development environments.
@@ -15,7 +17,7 @@ Give software engineers one local command center to discover, diagnose and safel
 When switching projects, I want to know what is running, which ports are occupied and why an application will not start, without searching multiple terminals or exposing secrets.
 
 ## Product principles
-Free forever; voluntary sponsorship; open source (proposed MIT license); offline core; no account, mandatory cloud, paid API or default telemetry. No destructive automatic fixes. Integrate with existing infrastructure rather than replace it.
+Free forever; voluntary sponsorship; open source under the MIT license; offline core; no account, mandatory cloud, paid API or default telemetry. No destructive automatic fixes. Integrate with existing infrastructure rather than replace it.
 
 ## First public beta
 macOS-first desktop app: machine overview, explicitly imported projects, process and listening-port discovery, evidence-based project association, trusted command execution, live logs and deterministic diagnostics. Linux and Windows are later targets, not launch promises.

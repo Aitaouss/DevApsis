@@ -1,55 +1,25 @@
 # DevApsis — Technical architecture
 
-Version 1.0 draft. Proposed: Tauri 2 + Rust + React/Vite/TypeScript, pnpm, Tailwind/shadcn, TanStack Query, Zustand only for client UI state, SQLite, Tokio and sysinfo. Validate exact dependency versions and licenses during setup. Avoid unnecessary monorepo crates until needed.
+## Implemented architecture
 
-## Architecture
+The React application in `desktop/src` invokes typed commands in `desktop/src-tauri/src/commands`. Rust models define the response shape, services collect native data, and state owns the independent samplers. TanStack Query manages route-scoped refresh and cached responses. Zustand stores local preferences and bounded in-memory metric history. Project persistence and managed service events are planned.
 
-React UI -> typed Tauri IPC -> Rust application services -> native platform adapters / SQLite. Events flow from Rust to UI for logs and lifecycle updates. Native core is authoritative; UI never has unrestricted shell or filesystem permissions. No HTTP server, cloud backend, Next.js or NestJS needed for beta.
+The local `main` window receives only the `allow-monitoring` app permission. The [security policy](SECURITY.md) describes the production CSP and separate Vite development policy.
 
-```text
-devapsis/
-  src/                  # React feature modules
-    features/{overview,projects,processes,ports,logs,doctor,settings}/
-    components/
-    lib/ipc/
-  src-tauri/
-    src/
-      commands/          # IPC validation and mapping
-      domain/            # types, rules, policies
-      services/          # orchestration and discovery
-      platform/          # macOS adapter behind traits
-      persistence/       # SQLite repository and migrations
-    capabilities/
-    migrations/
-  tests/
-  docs/
-  README.md
-```
+| Command | Responsibility |
+|---|---|
+| `get_platform` | Report the native platform and demonstrate an IPC response |
+| `get_system_info` | Read system identity and static host metadata |
+| `get_cpu_info`, `get_memory_info` | Sample CPU and RAM with a shared sysinfo state |
+| `get_disk_info` | Return the mounted filesystem snapshot |
+| `get_process_info` | Return visible process metadata and usage |
+| `get_port_info` | Scan visible local TCP and UDP bindings and resolve owners when possible |
 
-## Native interfaces
+Overview and the application shell render from the Vite entry chunk. Recharts is loaded separately for the utilization charts. Settings, Processes, and Ports load on navigation. Shared packages stay shared across entry and route chunks. The blocking theme bootstrap is delivered as a small separate local script so saved theme colors can apply before React mounts.
 
-- SystemProbe: snapshot metrics, list processes, list TCP listeners; return data plus coverage and timestamps.
-- ProjectDetector: inspect bounded, approved project roots without executing repository code.
-- ProcessSupervisor: spawn explicit executable and argv, stream logs, track process identity, stop owned process groups safely; document daemonized-child limitations.
-- DiagnosticEngine: pure rules over immutable snapshots and user-declared expectations; no side effects.
-- ProjectRepository: persist project metadata, command definitions and settings transactionally.
+With Vite 8.4.1 and Rolldown 1.3.4, the entry went from 853.46 kB (263.95 kB gzip) to 490.52 kB (158.16 kB gzip). The chart chunk is 343.79 kB (101.52 kB gzip). The six chunks and theme script together total about 857 kB of JavaScript, so the split reduces the entry size while leaving total output roughly flat.
 
-macOS adapter: evaluate sysinfo for process/metric coverage and native APIs or controlled lsof invocation for socket ownership. Do not assume privileged visibility. Resolve executables against explicitly supported PATH/runtime configuration; GUI-launched apps may differ from interactive shells. Do not source arbitrary shell profiles automatically.
-
-## Domain contracts
-
-Project: id, canonical root, display name, detected frameworks, trusted command IDs, expected endpoints.
-ProcessIdentity: pid, start marker, executable when available; platform-specific stable identity evidence.
-Listener: address, family, protocol, port, optional process identity, coverage.
-CommandSpec: executable, argv, cwd, env references, expected endpoints, trust fingerprint.
-Diagnostic: rule ID, severity, status (pass/fail/unknown/notApplicable), evidence, suggested actions, timestamp.
-ManagedRun: run ID, project ID, command ID, process identity, lifecycle state, exit status.
-
-IPC examples: get_system_snapshot, list_processes, list_listeners, import_project, list_projects, save_command, approve_command, start_run, stop_run, restart_run, run_diagnostics, get_settings. Return structured errors; validate IDs and paths in Rust. Never pass arbitrary shell text from UI into a generic execute endpoint. Generate or contract-test TS types against Rust serialization.
-
-## Lifecycle and storage
-
-Managed runs: starting -> running -> stopping -> exited/failed; serialize actions per run, handle races, prevent stale PID use. Default shutdown policy: ask user before stopping owned active runs; document behavior on crash and recovery; do not silently adopt or terminate recovered PIDs. SQLite stores only project settings, command metadata and preferences. No log persistence by default; redact output best-effort, keep bounded in-memory logs. Secret values supplied via approved environment sources, not database or exported reports. Avoid duplicating native state in Zustand.
+On macOS, the optimized Phase 2.9 package was 4.43 MiB. A five-minute local run sampled the application and three WebKit helpers at 15-second intervals during route visits. After excluding the process-spawn sample, parent CPU was 0.0–1.3% and parent RSS 79.7–102.1 MiB. Observed helper CPU was 0.0–33.2%; summed application and helper RSS was 187.3–422.1 MiB and may count shared pages more than once. Overview was the most CPU-intensive route in this sample. These observations describe one development machine and session.
 
 ## Monitoring initialization and lifecycle
 
@@ -105,7 +75,7 @@ The snapshot counts inspected processes, denied descriptor lists, incomplete pro
 
 ## Testing
 
-Run `pnpm test` from `desktop/` with Node.js 22.18 or newer. Node's built-in test runner and TypeScript stripping cover deterministic formatting, history and freshness rules, process classification, list filtering and sorting, and pagination. These tests use no Tauri runtime and make no assumptions about host measurements. Run `cargo test --locked` from `desktop/src-tauri/`. The native discovery fixture uses disposable OS-assigned loopback sockets and needs ordinary permission to bind them.
+Run `pnpm test` from `desktop/` with Node.js 22.18 or newer. Node's built-in test runner and TypeScript stripping cover deterministic formatting, history and freshness rules, process classification, list filtering and sorting, and pagination. These tests use no Tauri runtime and make no assumptions about host measurements. Run `cargo test --locked` from `desktop/src-tauri/`. Phase 2.9 CI uses standard macOS 15 ARM64 runners with Node 26.13.0, pnpm 11.9.0, and Rust 1.100.1. It installs locked dependencies and runs the frontend build and tests plus rustfmt, locked check, tests, and strict Clippy. The native discovery fixture uses disposable OS-assigned loopback sockets and needs ordinary permission to bind them.
 
 On the development Mac during Phase 2.8.1, the debug process fixture returned 403 rows in a 76,874-byte JSON payload and took 1.97 ms initially and 1.73 ms on refresh. Three port fixture scans returned 40 endpoints in 9,925 bytes each and took 3.01, 2.38, and 2.79 ms. The timings measure the native collectors and exclude WebView IPC.
 
