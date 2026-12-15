@@ -76,24 +76,27 @@ pub fn validate_selection(path: &Path) -> Result<Selection, String> {
             return Err("The selected path is not an accessible directory.".into());
         }
     }
-    let default_name = path
+    Ok(Selection {
+        default_name: default_name(&path),
+        path,
+    })
+}
+
+pub(super) fn default_name(path: &Path) -> String {
+    let name: String = path
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or("Project")
-        .trim();
-    let default_name = if default_name.is_empty() {
-        "Project"
+        .trim()
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .take(120)
+        .collect();
+    if name.trim().is_empty() {
+        "Project".into()
     } else {
-        default_name
-    };
-    Ok(Selection {
-        default_name: default_name
-            .chars()
-            .map(|c| if c.is_control() { ' ' } else { c })
-            .take(120)
-            .collect(),
-        path,
-    })
+        name.trim().into()
+    }
 }
 
 fn validated_name(name: &str) -> Result<&str, String> {
@@ -213,19 +216,78 @@ pub fn register(file: &Path, path: &Path, name: &str) -> Result<(), String> {
     {
         return Err("This directory is already registered.".into());
     }
-    let registered_at = super::sampled_at_ms().ok_or("The registration time is unavailable.")?;
-    let id = registry.next_id.to_string();
-    registry.next_id = registry
-        .next_id
-        .checked_add(1)
-        .ok_or("The project ID limit was reached.")?;
-    registry.projects.push(Project {
-        id,
-        name: name.into(),
-        path: selected.path,
-        registered_at,
-    });
+    registry.append(selected.path, name)?;
     registry.save(file)
+}
+
+impl Registry {
+    fn append(&mut self, path: PathBuf, name: &str) -> Result<(), String> {
+        let registered_at =
+            super::sampled_at_ms().ok_or("The registration time is unavailable.")?;
+        let id = self.next_id.to_string();
+        self.next_id = self
+            .next_id
+            .checked_add(1)
+            .ok_or("The project ID limit was reached.")?;
+        self.projects.push(Project {
+            id,
+            name: name.into(),
+            path,
+            registered_at,
+        });
+        Ok(())
+    }
+}
+
+pub fn registered_paths(file: &Path) -> Result<HashSet<PathBuf>, String> {
+    Ok(Registry::load(file)?
+        .projects
+        .into_iter()
+        .map(|project| project.path)
+        .collect())
+}
+
+#[derive(Serialize)]
+pub struct RegistrationResult {
+    pub path: PathBuf,
+    pub error: Option<String>,
+}
+
+pub fn register_discovered(
+    file: &Path,
+    paths: Vec<PathBuf>,
+    preview: &std::collections::HashMap<PathBuf, String>,
+) -> Result<Vec<RegistrationResult>, String> {
+    let _lock = lock_registry(file)?;
+    let mut registry = Registry::load(file)?;
+    let mut registered: HashSet<_> = registry
+        .projects
+        .iter()
+        .map(|project| project.path.clone())
+        .collect();
+    let mut results = Vec::with_capacity(paths.len());
+    for path in paths {
+        let result = (|| {
+            let name = preview
+                .get(&path)
+                .ok_or("The directory is outside the discovery preview.")?;
+            if registered.contains(&path) {
+                return Err("This directory is already registered.".into());
+            }
+            super::discovery::validate_candidate(&path)?;
+            registry.append(path.clone(), validated_name(name)?)?;
+            registered.insert(path.clone());
+            Ok(())
+        })();
+        results.push(RegistrationResult {
+            path,
+            error: result.err(),
+        });
+    }
+    if results.iter().any(|result| result.error.is_none()) {
+        registry.save(file)?;
+    }
+    Ok(results)
 }
 
 pub fn rename(file: &Path, id: &str, name: &str) -> Result<(), String> {

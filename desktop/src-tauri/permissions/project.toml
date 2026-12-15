@@ -7,4 +7,6 @@ commands.allow = [
   "register_project",
   "rename_project",
   "remove_project",
+  "discover_projects",
+  "register_discovered_projects",
 ]

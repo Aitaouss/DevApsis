@@ -87,4 +87,12 @@ The Projects route lists and edits registrations through local IPC using offline
 
 The versioned `projects.json` registry lives in Tauri's per-user app-data directory. Records contain a stable registry-local ID, canonical path, name and registration time in Unix epoch milliseconds. Native mutations serialize through an advisory lock and write a synced temporary file before atomically replacing the registry. An unreadable, invalid or unsupported registry surfaces an error and keeps its existing contents. Missing directories remain registered. Removing a registration edits the registry only.
 
-The main window receives five project commands through `allow-project-registry`. Tauri's dialog plugin provides the directory picker from Rust. Its dialog and filesystem plugin commands receive no webview permissions.
+The main window receives seven project commands through `allow-project-registry`. Tauri's dialog plugin provides the directory picker from Rust. Its dialog and filesystem plugin commands receive no webview permissions.
+
+### Automatic discovery
+
+The native picker supplies the scan root. Rust scans it on the blocking pool and allows one scan at a time. On macOS and Linux, descriptor-relative opens reject symlinks at each path component. Discovery checks marker names and file types using metadata only. The scan includes the root and up to five descendant levels, with limits of 2,000 directory attempts (including the root), 25,000 directory entries and 250 candidates. Hidden directories, dependency folders and common build outputs are excluded beneath the chosen root. Depth and work limits flag potentially incomplete results, and unreadable descendants are counted and skipped.
+
+Discovery stops at each detected project root by default, including registered roots. The Include nested projects option applies the same scan limits while continuing below detected roots.
+
+The preview marks registered canonical paths and starts with no selection. Rust holds the latest preview in memory and accepts bulk registration only for its candidate paths. Before committing, it reopens each selected path without following symlinks and checks for duplicates against the locked registry. One atomic registry write stores the successful entries, with per-project errors for skipped entries. Picker cancellation produces no preview. Discovery is unavailable on other targets.

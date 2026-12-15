@@ -4,8 +4,8 @@ mod services;
 mod state;
 
 use commands::project::{
-    PendingProject, list_projects, pick_project_directory, register_project, remove_project,
-    rename_project,
+    DiscoveryPreview, PendingProject, discover_projects, list_projects, pick_project_directory,
+    register_discovered_projects, register_project, remove_project, rename_project,
 };
 use commands::system::{
     get_cpu_info, get_disk_info, get_memory_info, get_platform, get_system_info,
@@ -20,6 +20,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(PendingProject::default())
+        .manage(DiscoveryPreview::default())
         .manage(SystemState::default())
         .manage(ProcessState::default())
         .manage(PortDiscovery::default())
@@ -35,7 +36,9 @@ pub fn run() {
             list_projects,
             register_project,
             rename_project,
-            remove_project
+            remove_project,
+            discover_projects,
+            register_discovered_projects
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

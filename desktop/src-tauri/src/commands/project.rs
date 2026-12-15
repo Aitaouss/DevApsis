@@ -1,5 +1,9 @@
-use crate::services::project::{self, ProjectEntry, Selection};
+use crate::services::{
+    discovery::{self, Scan},
+    project::{self, ProjectEntry, RegistrationResult, Selection},
+};
 use std::{
+    collections::HashMap,
     path::{Path, PathBuf},
     sync::Mutex,
 };
@@ -33,18 +37,9 @@ pub async fn pick_project_directory(window: WebviewWindow) -> Result<Option<Sele
             .try_lock()
             .map_err(|_| "The project picker is busy or unavailable.")?;
         *pending = None;
-        let selected = window
-            .dialog()
-            .file()
-            .set_parent(window)
-            .set_title("Select a project directory")
-            .blocking_pick_folder();
-        let Some(selected) = selected else {
+        let Some(path) = pick_directory(window, "Select a project directory")? else {
             return Ok(None);
         };
-        let path = selected
-            .into_path()
-            .map_err(|_| "Select a local directory.")?;
         let selection = project::validate_selection(&path)?;
         *pending = Some(selection.path.clone());
         Ok(Some(selection))
@@ -88,4 +83,85 @@ pub async fn rename_project(window: WebviewWindow, id: String, name: String) -> 
 #[tauri::command]
 pub async fn remove_project(window: WebviewWindow, id: String) -> Result<(), String> {
     run(window, move |_, file| project::remove(file, &id)).await
+}
+
+fn pick_directory(window: &WebviewWindow, title: &str) -> Result<Option<PathBuf>, String> {
+    window
+        .dialog()
+        .file()
+        .set_parent(window)
+        .set_title(title)
+        .blocking_pick_folder()
+        .map(|selected| {
+            selected
+                .into_path()
+                .map_err(|_| "Select a local directory.".into())
+        })
+        .transpose()
+}
+
+#[derive(Default)]
+pub struct DiscoveryPreview(Mutex<HashMap<PathBuf, String>>);
+
+#[tauri::command]
+pub async fn discover_projects(
+    window: WebviewWindow,
+    include_nested: Option<bool>,
+) -> Result<Option<Scan>, String> {
+    run(window, move |window, file| {
+        let state = window.state::<DiscoveryPreview>();
+        let mut preview = state
+            .0
+            .try_lock()
+            .map_err(|_| "Project discovery is busy or unavailable.")?;
+        preview.clear();
+        let picker = window.state::<PendingProject>();
+        let picker_guard = picker
+            .0
+            .try_lock()
+            .map_err(|_| "The project picker is busy or unavailable.")?;
+        let selected = pick_directory(window, "Select a directory to discover projects")?;
+        drop(picker_guard);
+        let Some(root) = selected else {
+            return Ok(None);
+        };
+        let result = discovery::scan(
+            &root,
+            &project::registered_paths(file)?,
+            include_nested.unwrap_or_default(),
+        )?;
+        preview.extend(
+            result
+                .candidates
+                .iter()
+                .map(|candidate| (candidate.path.clone(), candidate.name.clone())),
+        );
+        Ok(Some(result))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn register_discovered_projects(
+    window: WebviewWindow,
+    paths: Vec<PathBuf>,
+) -> Result<Vec<RegistrationResult>, String> {
+    if paths.is_empty() || paths.len() > discovery::RESULT_LIMIT {
+        return Err("Select projects from the discovery preview.".into());
+    }
+    run(window, move |window, file| {
+        let state = window.state::<DiscoveryPreview>();
+        let mut preview = state
+            .0
+            .try_lock()
+            .map_err(|_| "Project discovery is busy or unavailable.")?;
+        let results = project::register_discovered(file, paths, &preview)?;
+        for result in &results {
+            if result.error.is_none() {
+                preview.remove(&result.path);
+            }
+        }
+        Ok(results)
+    })
+    .await
 }

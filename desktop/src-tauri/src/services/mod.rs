@@ -1,3 +1,4 @@
+pub mod discovery;
 pub mod disk;
 pub mod port;
 pub mod process;

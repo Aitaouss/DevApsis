@@ -45,7 +45,8 @@ test("only the local main webview receives the monitoring and project permission
   const registryList = registry.match(/commands\.allow = \[([^\]]+)\]/)?.[1] ?? "";
   const registryCommands = [...registryList.matchAll(/"(\w+)"/g)].map((match) => match[1]);
   assert.deepEqual(registryCommands.sort(), [
-    "list_projects", "pick_project_directory", "register_project",
+    "discover_projects", "list_projects", "pick_project_directory",
+    "register_discovered_projects", "register_project",
     "remove_project", "rename_project",
   ]);
 });

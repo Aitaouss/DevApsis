@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Folder, FolderPlus } from "lucide-react";
+import { Folder, FolderPlus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { projectService, type ProjectEntry } from "@/services/project.service";
+import { useToast } from "@/components/ui/toast";
+import { bulkRegistrationNotification, discoveryNotification } from "./project-notifications";
+import { projectService, type ProjectEntry, type ProjectScan } from "@/services/project.service";
 
 const queryKey = ["projects"] as const;
 
@@ -22,13 +24,19 @@ type Editor =
   | { action: "remove"; project: ProjectEntry };
 
 function errorMessage(error: unknown) {
-  return typeof error === "string" ? error : "The project operation could not be completed.";
+  return typeof error === "string" && error.trim() ? error : "An unexpected error occurred. Try again.";
 }
 
 export function ProjectsPage() {
   const client = useQueryClient();
+  const notify = useToast();
+  const [includeNested, setIncludeNested] = useState(false);
   const [search, setSearch] = useState("");
   const [editor, setEditor] = useState<Editor | null>(null);
+  const [preview, setPreview] = useState<ProjectScan | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [failures, setFailures] = useState<Map<string, string>>(new Map());
+  const [added, setAdded] = useState(0);
   const [name, setName] = useState("");
   const query = useQuery({
     queryKey,
@@ -47,6 +55,7 @@ export function ProjectsPage() {
         setEditor({ action: "add", path: selection.path });
       }
     },
+    onError: (error) => notify({ type: "error", title: "Could not select a project directory", description: errorMessage(error) }),
   });
 
   const update = useMutation({
@@ -58,11 +67,73 @@ export function ProjectsPage() {
         case "remove": return projectService.remove(editor.project.id);
       }
     },
-    onSuccess: async () => {
+    onSuccess: async (_, { editor, name }) => {
+      const title = { add: "Project registered", rename: "Project renamed", remove: "Registration removed" };
+      const description = editor.action === "add"
+        ? `“${name.trim()}” was added to your projects.`
+        : editor.action === "rename"
+          ? `“${editor.project.name}” is now “${name.trim()}”.`
+          : `“${editor.project.name}” was removed from your projects.`;
+      notify({ type: "success", title: title[editor.action], description });
       setEditor(null);
       await client.invalidateQueries({ queryKey });
     },
+    onError: (error, { editor, name }) => {
+      const title = { add: "Could not register project", rename: "Could not rename project", remove: "Could not remove registration" };
+      const projectName = editor.action === "add" ? name.trim() : editor.project.name;
+      const reason = errorMessage(error);
+      notify({ type: "error", title: title[editor.action], description: projectName ? `“${projectName}”. ${reason}` : reason });
+    },
   });
+
+  const discovery = useMutation({
+    mutationFn: projectService.discover,
+    networkMode: "always",
+    onSuccess: (scan) => {
+      setPreview(scan);
+      const notification = discoveryNotification(scan);
+      if (notification) notify(notification);
+    },
+    onError: (error) => notify({ type: "error", title: "Project discovery failed", description: errorMessage(error) }),
+  });
+
+  const bulk = useMutation({
+    mutationFn: projectService.registerDiscovered,
+    networkMode: "always",
+    onSuccess: async (results) => {
+      const registered = new Set<string>();
+      const errors = new Map<string, string>();
+      for (const { path, error } of results) {
+        if (error !== null) errors.set(path, error);
+        else registered.add(path);
+      }
+      setAdded((count) => count + registered.size);
+      setFailures(errors);
+      setSelected((paths) => paths.filter((path) => !registered.has(path)));
+      setPreview((scan) => scan && {
+        ...scan,
+        candidates: scan.candidates.map((candidate) => registered.has(candidate.path)
+          ? { ...candidate, alreadyRegistered: true } : candidate),
+      });
+      notify(bulkRegistrationNotification(registered.size, errors.size));
+      if (registered.size) await client.invalidateQueries({ queryKey });
+    },
+    onError: (error, paths) => notify({
+      type: "error",
+      title: "Could not register selected projects",
+      description: `Selected: ${paths.length}. ${errorMessage(error)}`,
+    }),
+  });
+
+  function startDiscovery() {
+    picker.reset();
+    bulk.reset();
+    setPreview(null);
+    setSelected([]);
+    setFailures(new Map());
+    setAdded(0);
+    discovery.mutate(includeNested);
+  }
 
   function openEditor(action: "rename" | "remove", project: ProjectEntry) {
     update.reset();
@@ -77,7 +148,7 @@ export function ProjectsPage() {
   );
   const title = editor?.action === "add" ? "Add project"
     : editor?.action === "rename" ? "Rename project" : "Remove registration";
-  const busy = picker.isPending || update.isPending;
+  const busy = picker.isPending || update.isPending || discovery.isPending || bulk.isPending;
 
   return (
     <section className="mx-auto grid max-w-5xl gap-4" aria-labelledby="projects-title">
@@ -86,12 +157,84 @@ export function ProjectsPage() {
           <h1 id="projects-title" className="text-xl font-semibold tracking-tight">Projects</h1>
           <p className="text-sm text-muted-foreground">Register and organize your local project directories.</p>
         </div>
-        <Button disabled={busy} onClick={() => { update.reset(); picker.mutate(); }}>
-          <FolderPlus aria-hidden="true" /> {picker.isPending ? "Selecting…" : "Add project"}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2 text-sm text-muted-foreground">
+            <input type="checkbox" className="accent-primary focus-visible:outline-2 focus-visible:outline-ring"
+              checked={includeNested} disabled={busy} onChange={(event) => setIncludeNested(event.target.checked)} />
+            Include nested projects
+          </label>
+          <Button variant="outline" disabled={busy} onClick={startDiscovery}>
+            <Search aria-hidden="true" /> Discover projects
+          </Button>
+          <Button disabled={busy} onClick={() => { update.reset(); picker.mutate(); }}>
+            <FolderPlus aria-hidden="true" /> {picker.isPending ? "Selecting…" : "Add project"}
+          </Button>
+        </div>
       </header>
 
-      {picker.isError && <p role="alert" className="text-sm text-destructive">{errorMessage(picker.error)}</p>}
+      {discovery.isPending && <p role="status" className="text-sm text-muted-foreground">Discovering projects…</p>}
+      {discovery.isError && <p className="text-sm text-destructive">{errorMessage(discovery.error)}</p>}
+      {preview && (
+        <Card aria-labelledby="discovery-title">
+          <CardContent className="grid gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="discovery-title" className="text-sm font-semibold">Discovery results ({preview.candidates.length})</h2>
+              <Button variant="ghost" disabled={busy} onClick={() => setPreview(null)}>Close preview</Button>
+            </div>
+            {preview.truncated && (
+              <p role="status" className="text-sm text-muted-foreground">Scan limit reached. Results may be incomplete. Scan a smaller folder for more coverage.</p>
+            )}
+            {preview.skipped > 0 && (
+              <p className="text-sm text-muted-foreground">Some directories could not be scanned ({preview.skipped}).</p>
+            )}
+            {preview.candidates.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No project markers found in the scanned directories.</p>
+            ) : (
+              <>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" disabled={busy || !preview.candidates.some((project) => !project.alreadyRegistered)}
+                    onClick={() => setSelected(preview.candidates.filter((project) => !project.alreadyRegistered).map((project) => project.path))}>
+                    Select all available
+                  </Button>
+                  <Button variant="ghost" disabled={busy || !selected.length} onClick={() => setSelected([])}>Clear selection</Button>
+                </div>
+                <ul className="max-h-80 divide-y divide-border overflow-auto">
+                  {preview.candidates.map((project) => (
+                    <li key={project.path} className="grid gap-1 py-2">
+                      <label className="flex min-w-0 items-start gap-2 text-sm">
+                        <input type="checkbox" className="mt-1 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-ring"
+                          checked={selected.includes(project.path)} disabled={busy || project.alreadyRegistered}
+                          onChange={(event) => {
+                            const checked = event.target.checked;
+                            setSelected((paths) => checked ? [...paths, project.path] : paths.filter((path) => path !== project.path));
+                          }} />
+                        <span className="min-w-0">
+                          <span className="break-all font-medium">{project.name}</span>
+                          <span className="block break-all font-mono text-xs text-muted-foreground">{project.path}</span>
+                          <span className="mt-1 flex flex-wrap gap-1">
+                            {project.alreadyRegistered && <Badge variant="success">Registered</Badge>}
+                            {project.markers.map((marker) => <Badge key={marker} variant="secondary">{marker}</Badge>)}
+                          </span>
+                        </span>
+                      </label>
+                      {failures.has(project.path) && <p className="pl-5 text-sm text-destructive">{failures.get(project.path)}</p>}
+                    </li>
+                  ))}
+                </ul>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button disabled={busy || !selected.length} onClick={() => bulk.mutate(selected)}>
+                    {bulk.isPending ? "Registering…" : `Register selected (${selected.length})`}
+                  </Button>
+                  {added > 0 && <span className="text-sm text-muted-foreground">Projects added: {added}</span>}
+                </div>
+              </>
+            )}
+            {bulk.isError && <p className="text-sm text-destructive">{errorMessage(bulk.error)}</p>}
+          </CardContent>
+        </Card>
+      )}
+
+      {picker.isError && <p className="text-sm text-destructive">{errorMessage(picker.error)}</p>}
       {query.isPending && <p role="status" className="text-sm text-muted-foreground">Loading projects…</p>}
       {query.isError && (
         <div className="flex flex-wrap items-center gap-2">
@@ -167,7 +310,7 @@ export function ProjectsPage() {
                       onChange={(event) => setName(event.target.value)} />
                   </label>
                 )}
-                {update.isError && <p role="alert" className="text-sm text-destructive">{errorMessage(update.error)}</p>}
+                {update.isError && <p className="text-sm text-destructive">{errorMessage(update.error)}</p>}
                 <div className="flex justify-end gap-2">
                   <Dialog.Close render={<Button type="button" variant="outline" disabled={update.isPending} />}>
                     Cancel
