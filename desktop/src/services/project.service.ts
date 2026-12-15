@@ -31,7 +31,33 @@ export interface ProjectRegistrationResult {
   error: string | null;
 }
 
+export type TechnologyScanReason =
+  | "depthLimit"
+  | "directoryLimit"
+  | "entryLimit"
+  | "unreadableEntries"
+  | "unsupportedNames";
+
+export interface TechnologyDetection {
+  technologies: { name: string; confidence: "confirmed" | "possible" }[];
+  unavailable: boolean;
+  incompleteReasons: TechnologyScanReason[];
+}
+
+// Serialize scans across cards. A card that unmounts while queued can skip its native call.
+let technologyQueue: Promise<unknown> = Promise.resolve();
+
+function detectTechnologies(id: string, signal: AbortSignal): Promise<TechnologyDetection> {
+  const result = technologyQueue.then(() => {
+    signal.throwIfAborted();
+    return invoke<TechnologyDetection>("detect_project_technologies", { id });
+  });
+  technologyQueue = result.catch(() => undefined);
+  return result;
+}
+
 export const projectService = {
+  detectTechnologies,
   discover: (includeNested: boolean) =>
     invoke<ProjectScan | null>("discover_projects", { includeNested }),
   registerDiscovered: (paths: string[]) =>

@@ -4,8 +4,9 @@ mod services;
 mod state;
 
 use commands::project::{
-    DiscoveryPreview, PendingProject, discover_projects, list_projects, pick_project_directory,
-    register_discovered_projects, register_project, remove_project, rename_project,
+    DiscoveryPreview, PendingProject, detect_project_technologies, discover_projects,
+    list_projects, pick_project_directory, register_discovered_projects, register_project,
+    remove_project, rename_project,
 };
 use commands::system::{
     get_cpu_info, get_disk_info, get_memory_info, get_platform, get_system_info,
@@ -38,6 +39,7 @@ pub fn run() {
             rename_project,
             remove_project,
             discover_projects,
+            detect_project_technologies,
             register_discovered_projects
         ])
         .run(tauri::generate_context!())

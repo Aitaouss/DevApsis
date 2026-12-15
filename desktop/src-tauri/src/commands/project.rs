@@ -1,6 +1,7 @@
 use crate::services::{
     discovery::{self, Scan},
     project::{self, ProjectEntry, RegistrationResult, Selection},
+    technology::{self, Detection},
 };
 use std::{
     collections::HashMap,
@@ -162,6 +163,18 @@ pub async fn register_discovered_projects(
             }
         }
         Ok(results)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn detect_project_technologies(
+    window: WebviewWindow,
+    id: String,
+) -> Result<Detection, String> {
+    run(window, move |_, file| {
+        let path = project::registered_path(file, &id)?;
+        Ok(technology::detect(&path))
     })
     .await
 }

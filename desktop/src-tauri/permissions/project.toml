@@ -8,5 +8,6 @@ commands.allow = [
   "rename_project",
   "remove_project",
   "discover_projects",
+  "detect_project_technologies",
   "register_discovered_projects",
 ]

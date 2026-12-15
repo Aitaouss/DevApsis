@@ -21,7 +21,7 @@ pub struct Scan {
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-mod native {
+pub(super) mod native {
     use super::*;
     use std::{
         collections::HashSet,
@@ -51,7 +51,7 @@ mod native {
         results: usize,
     }
 
-    fn open_dir(parent: RawFd, name: &OsStr) -> io::Result<OwnedFd> {
+    pub(crate) fn open_dir(parent: RawFd, name: &OsStr) -> io::Result<OwnedFd> {
         let name = CString::new(name.as_bytes())?;
         // The name is NUL-terminated and the caller keeps the parent descriptor open.
         let fd = unsafe {
@@ -101,10 +101,10 @@ mod native {
         }
     }
 
-    struct Directory(*mut libc::DIR);
+    pub(crate) struct Directory(*mut libc::DIR);
 
     impl Directory {
-        fn new(fd: OwnedFd) -> io::Result<Self> {
+        pub(crate) fn new(fd: OwnedFd) -> io::Result<Self> {
             // fdopendir takes ownership only on success.
             let stream = unsafe { libc::fdopendir(fd.as_raw_fd()) };
             if stream.is_null() {
@@ -114,7 +114,7 @@ mod native {
             Ok(Self(stream))
         }
 
-        fn next(&mut self) -> io::Result<Option<(&CStr, u8)>> {
+        pub(crate) fn next(&mut self) -> io::Result<Option<(&CStr, u8)>> {
             // readdir leaves errno unchanged at EOF. Reset the thread-local value first.
             unsafe {
                 #[cfg(target_os = "macos")]
@@ -146,7 +146,7 @@ mod native {
         }
     }
 
-    fn entry_kind(fd: RawFd, name: &CStr) -> Option<libc::mode_t> {
+    pub(crate) fn entry_kind(fd: RawFd, name: &CStr) -> Option<libc::mode_t> {
         let mut stat = std::mem::MaybeUninit::<libc::stat>::uninit();
         // fstatat writes a full stat on success and does not resolve a symlink entry.
         let result = unsafe {
@@ -160,7 +160,7 @@ mod native {
         (result == 0).then(|| unsafe { stat.assume_init() }.st_mode & libc::S_IFMT)
     }
 
-    fn excluded(name: &[u8]) -> bool {
+    pub(crate) fn excluded(name: &[u8]) -> bool {
         name.starts_with(b".")
             || matches!(
                 name,

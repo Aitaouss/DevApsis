@@ -87,7 +87,7 @@ The Projects route lists and edits registrations through local IPC using offline
 
 The versioned `projects.json` registry lives in Tauri's per-user app-data directory. Records contain a stable registry-local ID, canonical path, name and registration time in Unix epoch milliseconds. Native mutations serialize through an advisory lock and write a synced temporary file before atomically replacing the registry. An unreadable, invalid or unsupported registry surfaces an error and keeps its existing contents. Missing directories remain registered. Removing a registration edits the registry only.
 
-The main window receives seven project commands through `allow-project-registry`. Tauri's dialog plugin provides the directory picker from Rust. Its dialog and filesystem plugin commands receive no webview permissions.
+The main window receives eight project commands through `allow-project-registry`. Tauri's dialog plugin provides the directory picker from Rust. Its dialog and filesystem plugin commands receive no webview permissions.
 
 ### Automatic discovery
 
@@ -96,3 +96,11 @@ The native picker supplies the scan root. Rust scans it on the blocking pool and
 Discovery stops at each detected project root by default, including registered roots. The Include nested projects option applies the same scan limits while continuing below detected roots.
 
 The preview marks registered canonical paths and starts with no selection. Rust holds the latest preview in memory and accepts bulk registration only for its candidate paths. Before committing, it reopens each selected path without following symlinks and checks for duplicates against the locked registry. One atomic registry write stores the successful entries, with per-project errors for skipped entries. Picker cancellation produces no preview. Discovery is unavailable on other targets.
+
+### Technology detection
+
+The Projects page requests a scan by registered project ID. Rust resolves the stored directory and runs metadata-only detection on the blocking pool. The detector runs on macOS and Linux and shares discovery's descriptor-relative directory opens and exclusions. A scan can visit eight levels below the root, attempt up to 256 directories and examine up to 8,000 directory entries. The detector skips common cache and generated directories and gathers local file evidence before visiting children, with source directories first. Partial results report depth, directory and entry limits, unreadable entries or undecodable names.
+
+Recognized source extensions provide confirmed language evidence. Manifest and configuration filenames provide possible evidence even when their contents are malformed. Ambiguous extensions such as `.h` produce no language evidence. Detection opens no project files and returns only language names, confidence and scan status. It does not use package metadata to infer dependencies or runtimes.
+
+The Projects page serializes scan requests and keeps results in memory for the app session. Cards allow manual refresh. Navigation, window focus and connectivity changes do not refresh cached results.

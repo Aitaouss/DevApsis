@@ -239,6 +239,15 @@ impl Registry {
     }
 }
 
+pub fn registered_path(file: &Path, id: &str) -> Result<PathBuf, String> {
+    Registry::load(file)?
+        .projects
+        .into_iter()
+        .find(|project| project.id == id)
+        .map(|project| project.path)
+        .ok_or_else(|| "This project is no longer registered.".into())
+}
+
 pub fn registered_paths(file: &Path) -> Result<HashSet<PathBuf>, String> {
     Ok(Registry::load(file)?
         .projects

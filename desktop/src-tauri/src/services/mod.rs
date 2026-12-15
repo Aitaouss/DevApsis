@@ -4,6 +4,7 @@ pub mod port;
 pub mod process;
 pub mod project;
 pub mod system;
+pub mod technology;
 
 use std::time::{SystemTime, UNIX_EPOCH};
 

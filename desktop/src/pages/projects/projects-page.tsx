@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { bulkRegistrationNotification, discoveryNotification } from "./project-notifications";
+import { ProjectTechnologies, projectTechnologiesKey } from "./project-technologies";
 import { projectService, type ProjectEntry, type ProjectScan } from "@/services/project.service";
 
 const queryKey = ["projects"] as const;
@@ -76,6 +77,9 @@ export function ProjectsPage() {
           : `“${editor.project.name}” was removed from your projects.`;
       notify({ type: "success", title: title[editor.action], description });
       setEditor(null);
+      if (editor.action === "remove") {
+        client.removeQueries({ queryKey: projectTechnologiesKey(editor.project.id), exact: true });
+      }
       await client.invalidateQueries({ queryKey });
     },
     onError: (error, { editor, name }) => {
@@ -267,6 +271,7 @@ export function ProjectsPage() {
                         <Badge variant="outline">{availabilityLabels[project.availability]}</Badge>
                       </div>
                       <p className="mt-1 break-all font-mono text-xs text-muted-foreground">{project.path}</p>
+                      <ProjectTechnologies project={project} />
                     </div>
                     <div className="flex gap-2">
                       <Button variant="outline" size="sm" disabled={busy} aria-label={`Rename ${project.name}`}
