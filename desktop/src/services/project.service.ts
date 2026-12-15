@@ -56,11 +56,22 @@ export interface TechnologyDetection {
 
 // Serialize scans across cards. A card that unmounts while queued can skip its native call.
 let technologyQueue: Promise<unknown> = Promise.resolve();
+let activeTechnology: { id: string; result: Promise<TechnologyDetection> } | undefined;
 
 function detectTechnologies(id: string, signal: AbortSignal): Promise<TechnologyDetection> {
-  const result = technologyQueue.then(() => {
+  if (signal.aborted) return Promise.reject(signal.reason);
+  // Navigation can cancel the query after IPC has started. Reuse that native request.
+  if (activeTechnology?.id === id) return activeTechnology.result;
+
+  const result = technologyQueue.then(async () => {
     signal.throwIfAborted();
-    return invoke<TechnologyDetection>("detect_project_technologies", { id });
+    const request = invoke<TechnologyDetection>("detect_project_technologies", { id });
+    activeTechnology = { id, result: request };
+    try {
+      return await request;
+    } finally {
+      activeTechnology = undefined;
+    }
   });
   technologyQueue = result.catch(() => undefined);
   return result;

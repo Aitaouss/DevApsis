@@ -112,3 +112,10 @@ The Projects page serializes scan requests and keeps results in memory for the a
 Expanded Projects rows load a Git snapshot by registered project ID and cache it in memory for the app session. The refresh control repeats the inspection. The blocking command launches DevApsis in worker mode with a cleared environment, a three-second deadline and an 8 KiB response limit. The worker uses libgit2 with SSH and HTTPS features disabled. A system Git executable is optional.
 
 Inspection accepts a repository rooted at the registered directory. It verifies linked worktree metadata and its backlink, and checks that libgit2 resolves the expected working directory and metadata paths. It skips submodule contents and rejects config includes, custom attribute or ignore file paths, linked metadata it cannot verify, and alternate object stores. Ahead and behind compare existing local refs and may reflect a stale upstream. A file can count as both staged and modified. Snapshots contain counts, branch state and the latest commit hash, subject and timestamp.
+
+
+### Project details
+
+The lazy `/projects/:projectId` route resolves the stable ID from the shared project registry query. The Overview, Technologies and Git tabs use a URL search parameter, with Overview as the default. Existing per-ID technology and Git caches serve both the compact list and the detail panels. A pending technology IPC request can be reused across navigation. Manual refresh updates the shared result, and an inspection starts only where its data is needed.
+
+The list and details use a shared registration editor. Successful removal clears that project's inspection caches and returns the details view to Projects. Copy path uses the WebView clipboard on a user action. The details route uses the existing registry and inspection permissions.

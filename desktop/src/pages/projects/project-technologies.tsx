@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import {
   Box,
@@ -25,7 +26,6 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import {
-  projectService,
   type ProjectEntry,
   type StackEvidence,
   type TechnologyScanReason,
@@ -33,6 +33,8 @@ import {
 
 import { ProjectGit } from "./project-git";
 import { projectScanState } from "./project-scan-state";
+import { projectTechnologiesQuery } from "./project-queries";
+import { projectDetailsPath } from "./project-route";
 
 const languageDots = {
   amber: "bg-amber-600 dark:bg-amber-400",
@@ -75,41 +77,26 @@ const scanReasonLabels: Record<TechnologyScanReason, string> = {
   malformedManifest: "Some manifests could not be parsed.",
 };
 
-export const projectTechnologiesKey = (id: string) =>
-  ["project-technologies", id] as const;
-
 const availabilityStyles = {
   available: { label: "Available", dot: "bg-emerald-500" },
   missing: { label: "Missing", dot: "bg-amber-500" },
   inaccessible: { label: "Inaccessible", dot: "bg-destructive" },
 };
 
-export function ProjectRow({
-  project,
-  busy,
-  onRename,
-  onRemove,
-}: {
-  project: ProjectEntry;
-  busy: boolean;
-  onRename: () => void;
-  onRemove: () => void;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const detailsId = useId();
+export function ProjectAvailability({ availability }: { availability: ProjectEntry["availability"] }) {
+  const status = availabilityStyles[availability];
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+      <span aria-hidden="true" className={`size-1.5 rounded-full ${status.dot}`} />
+      {status.label}
+    </span>
+  );
+}
+
+export function useProjectTechnologies(project: ProjectEntry, expanded: boolean, enabled = true) {
   const notify = useToast();
   const available = project.availability === "available";
-  const scan = useQuery({
-    queryKey: projectTechnologiesKey(project.id),
-    queryFn: ({ signal }) =>
-      projectService.detectTechnologies(project.id, signal),
-    enabled: available,
-    networkMode: "always",
-    staleTime: Infinity,
-    gcTime: Infinity,
-    retry: false,
-    retryOnMount: false,
-  });
+  const scan = useQuery(projectTechnologiesQuery(project, enabled));
 
   async function refresh() {
     const { data, isError } = await scan.refetch({ cancelRefetch: false });
@@ -135,10 +122,28 @@ export function ProjectRow({
     });
   }
 
-  const { data, phase, incompleteReasons, showSummaryStatus } =
-    projectScanState(available, scan.data, scan, expanded);
-  const status = availabilityStyles[project.availability];
-  const canRefresh = available && !scan.isFetching;
+  return {
+    ...projectScanState(available, scan.data, scan, expanded),
+    refresh,
+    canRefresh: available && !scan.isFetching,
+  };
+}
+
+export function ProjectRow({
+  project,
+  busy,
+  onRename,
+  onRemove,
+}: {
+  project: ProjectEntry;
+  busy: boolean;
+  onRename: () => void;
+  onRemove: () => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const detailsId = useId();
+  const technology = useProjectTechnologies(project, expanded);
+  const { data, phase, incompleteReasons, showSummaryStatus, canRefresh, refresh } = technology;
   const scanStatus = <ScanStatus phase={phase} reasons={incompleteReasons} />;
 
   return (
@@ -150,15 +155,11 @@ export function ProjectRow({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-2">
             <h2 className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">
-              {project.name}
+              <Link to={projectDetailsPath(project.id)} className="rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-ring">
+                {project.name}
+              </Link>
             </h2>
-            <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-              <span
-                aria-hidden="true"
-                className={`size-1.5 rounded-full ${status.dot}`}
-              />
-              {status.label}
-            </span>
+            <ProjectAvailability availability={project.availability} />
           </div>
           <p className="mt-0.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">
             {project.path}
@@ -220,19 +221,7 @@ export function ProjectRow({
           aria-label="Technologies"
           role="group"
         >
-          {data?.technologies.map(({ name, confidence }) => (
-            <Badge
-              key={name}
-              variant="secondary"
-              className="opacity-80 h-6 rounded-md bg-secondary px-2 py-0.5 text-xs font-normal text-secondary-foreground"
-            >
-              <span
-                aria-hidden="true"
-                className={`size-[7px] shrink-0 rounded-full ${languageDotStyles.get(name) ?? "bg-muted-foreground"}`}
-              />
-              {confidence === "possible" ? `Possible ${name}` : name}
-            </Badge>
-          ))}
+          <LanguageBadges technologies={data?.technologies} />
           {showSummaryStatus && scanStatus}
         </div>
       )}
@@ -249,36 +238,56 @@ export function ProjectRow({
             <h3 id={`${detailsId}-title`} className="text-sm font-medium">
               Technology details
             </h3>
-            <dl className="grid gap-2">
-              <StackRow
-                label="Frameworks"
-                icon={Layers3}
-                evidence={data?.frameworks ?? []}
-              />
-              <StackRow
-                label="Package managers"
-                icon={Box}
-                evidence={data?.packageManagers ?? []}
-              />
-            </dl>
-            <div className="flex items-center justify-between gap-2 border-t border-border pt-2">
-              {scanStatus}
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="ghost"
-                disabled={!canRefresh}
-                aria-label={`Refresh technologies for ${project.name}`}
-                onClick={() => void refresh()}
-              >
-                <RefreshCw aria-hidden="true" />
-              </Button>
-            </div>
+            <TechnologyRows technology={technology} projectName={project.name} />
             <ProjectGit project={project} />
           </section>
         )}
       </div>
     </li>
+  );
+}
+
+export function LanguageBadges({ technologies }: {
+  technologies: NonNullable<ReturnType<typeof useProjectTechnologies>["data"]>["technologies"] | undefined;
+}) {
+  return (
+    <>
+      {technologies?.map(({ name, confidence }) => (
+        <Badge
+          key={name}
+          variant="secondary"
+          className="opacity-80 h-6 rounded-md bg-secondary px-2 py-0.5 text-xs font-normal text-secondary-foreground"
+        >
+          <span
+            aria-hidden="true"
+            className={`size-[7px] shrink-0 rounded-full ${languageDotStyles.get(name) ?? "bg-muted-foreground"}`}
+          />
+          {confidence === "possible" ? `Possible ${name}` : name}
+        </Badge>
+      ))}
+    </>
+  );
+}
+
+export function TechnologyRows({ technology, projectName }: {
+  technology: ReturnType<typeof useProjectTechnologies>;
+  projectName: string;
+}) {
+  const { data, phase, incompleteReasons, canRefresh, refresh } = technology;
+  return (
+    <>
+      <dl className="grid gap-2">
+        <StackRow label="Frameworks" icon={Layers3} evidence={data?.frameworks ?? []} />
+        <StackRow label="Package managers" icon={Box} evidence={data?.packageManagers ?? []} />
+      </dl>
+      <div className="flex items-center justify-between gap-2 border-t border-border pt-2">
+        <ScanStatus phase={phase} reasons={incompleteReasons} />
+        <Button type="button" size="icon-sm" variant="ghost" disabled={!canRefresh}
+          aria-label={`Refresh technologies for ${projectName}`} onClick={() => void refresh()}>
+          <RefreshCw aria-hidden="true" />
+        </Button>
+      </div>
+    </>
   );
 }
 

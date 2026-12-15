@@ -3,9 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { FileDiff, GitBranch, GitCommitHorizontal, GitPullRequest, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
-import { projectService, type ProjectEntry, type ProjectGitInspection } from "@/services/project.service";
+import type { ProjectEntry, ProjectGitInspection } from "@/services/project.service";
 
-export const projectGitKey = (id: string) => ["project-git", id] as const;
+import { projectGitQuery } from "./project-queries";
 
 const inspectionMessages = {
   notRepository: "No Git repository at this project root.",
@@ -20,19 +20,10 @@ function resultMessage(data: ProjectGitInspection | undefined) {
     : "Git inspection failed.";
 }
 
-export function ProjectGit({ project }: { project: ProjectEntry }) {
+export function useProjectGit(project: ProjectEntry, enabled = true) {
   const notify = useToast();
   const available = project.availability === "available";
-  const scan = useQuery({
-    queryKey: projectGitKey(project.id),
-    queryFn: () => projectService.inspectGit(project.id),
-    enabled: available,
-    networkMode: "always",
-    staleTime: Infinity,
-    gcTime: Infinity,
-    retry: false,
-    retryOnMount: false,
-  });
+  const scan = useQuery(projectGitQuery(project, enabled));
   const repository = available && scan.data?.state === "repository" ? scan.data.repository : undefined;
 
   async function refresh() {
@@ -46,30 +37,45 @@ export function ProjectGit({ project }: { project: ProjectEntry }) {
     }
   }
 
+  const message = !available ? inspectionMessages.unavailable
+    : scan.isFetching ? "Inspecting Git repository…"
+    : scan.isError && repository ? "Refresh failed · showing last inspection"
+    : !repository || scan.isError ? resultMessage(scan.data) : null;
+  return { repository, message, canRefresh: available && !scan.isFetching, refresh };
+}
+
+export function gitHeadLabel(head: NonNullable<ReturnType<typeof useProjectGit>["repository"]>["head"]) {
+  return head.state === "detached" ? "Detached HEAD"
+    : head.state === "unborn" ? `${head.name} · No commits` : head.name;
+}
+
+export function ProjectGit({ project }: { project: ProjectEntry }) {
+  const git = useProjectGit(project);
+  return <GitDetails git={git} projectName={project.name} compact />;
+}
+
+export function GitDetails({ git, projectName, compact = false }: {
+  git: ReturnType<typeof useProjectGit>;
+  projectName: string;
+  compact?: boolean;
+}) {
+  const { repository, message, canRefresh, refresh } = git;
+  const Heading = compact ? "h3" : "h2";
   return (
-    <section className="grid gap-3 border-t border-border pt-3" aria-label="Git repository">
+    <section className={compact ? "grid gap-3 border-t border-border pt-3" : "grid gap-3"} aria-label="Git repository">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-medium">Git repository</h3>
-        <Button type="button" size="icon-sm" variant="ghost" disabled={!available || scan.isFetching}
-          aria-label={`Refresh Git status for ${project.name}`} onClick={() => void refresh()}>
+        <Heading className="text-sm font-medium">Git repository</Heading>
+        <Button type="button" size="icon-sm" variant="ghost" disabled={!canRefresh}
+          aria-label={`Refresh Git status for ${projectName}`} onClick={() => void refresh()}>
           <RefreshCw aria-hidden="true" />
         </Button>
       </div>
-      {!available || scan.isFetching || !repository || scan.isError ? (
-        <p role="status" className="text-xs text-muted-foreground">
-          {!available ? inspectionMessages.unavailable
-            : scan.isFetching ? "Inspecting Git repository…"
-            : scan.isError && repository ? "Refresh failed · showing last inspection"
-            : resultMessage(scan.data)}
-        </p>
-      ) : null}
+      {message && <p role="status" className="text-xs text-muted-foreground">{message}</p>}
       {repository && (
         <>
           <dl className="grid gap-2">
             <GitRow icon={GitBranch} label="Current branch">
-              {repository.head.state === "detached" ? "Detached HEAD"
-                : repository.head.state === "unborn" ? `${repository.head.name} · No commits`
-                : repository.head.name}
+              {gitHeadLabel(repository.head)}
             </GitRow>
             <GitRow icon={GitPullRequest} label="Upstream">
               {repository.upstream
@@ -88,7 +94,7 @@ export function ProjectGit({ project }: { project: ProjectEntry }) {
               <div className="min-w-0">
                 <p className="[overflow-wrap:anywhere]">{repository.latestCommit.subject || "Latest commit"}</p>
                 <div className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-muted-foreground">
-                  <code title={repository.latestCommit.hash}>{repository.latestCommit.hash.slice(0, 7)}</code>
+                  <code className="[overflow-wrap:anywhere]" title={repository.latestCommit.hash}>{compact ? repository.latestCommit.hash.slice(0, 7) : repository.latestCommit.hash}</code>
                   <CommitTime timestamp={repository.latestCommit.timestamp} />
                 </div>
               </div>

@@ -2,10 +2,14 @@ import { lazy, Suspense } from "react";
 import { Routes, Route, Navigate } from "react-router";
 import { AppLayout } from "@/layouts/app-layout";
 import { PagePlaceholder } from "@/components/shared/page-placeholder";
+import { PROJECT_DETAILS_ROUTE, PROJECTS_PATH } from "@/pages/projects/project-route";
 import { OverviewPage } from "@/pages/overview/overview-page";
 
 const ProjectsPage = lazy(() =>
   import("@/pages/projects/projects-page").then(({ ProjectsPage }) => ({ default: ProjectsPage })),
+);
+const ProjectDetailsPage = lazy(() =>
+  import("@/pages/projects/project-details-page").then(({ ProjectDetailsPage }) => ({ default: ProjectDetailsPage })),
 );
 const SettingsPage = lazy(() =>
   import("@/pages/settings/settings-page").then(({ SettingsPage }) => ({ default: SettingsPage })),
@@ -24,7 +28,7 @@ const pages = [
     description: "Your development environment at a glance.",
   },
   {
-    path: "/projects",
+    path: PROJECTS_PATH,
     title: "Projects",
     description: "Discover and manage your development projects.",
   },
@@ -70,7 +74,7 @@ function App() {
             element={
               page.path === "/" ? (
                 <OverviewPage />
-              ) : page.path === "/projects" ? (
+              ) : page.path === PROJECTS_PATH ? (
                 <Suspense fallback={<RouteLoading />}><ProjectsPage /></Suspense>
               ) : page.path === "/settings" ? (
                 <Suspense fallback={<RouteLoading />}><SettingsPage /></Suspense>
@@ -88,6 +92,7 @@ function App() {
           />
         ))}
 
+        <Route path={PROJECT_DETAILS_ROUTE} element={<Suspense fallback={<RouteLoading />}><ProjectDetailsPage /></Suspense>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

@@ -1,13 +1,15 @@
-import { useLocation } from "react-router";
+import { matchPath, useLocation } from "react-router";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Separator } from "@/components/ui/separator";
+import { PROJECT_DETAILS_ROUTE, PROJECTS_PATH } from "@/pages/projects/project-route";
 import { navigation, settingsNavigation } from "@/lib/navigation";
 
 export function AppHeader() {
   const { pathname } = useLocation();
 
+  const section = matchPath(PROJECT_DETAILS_ROUTE, pathname) ? PROJECTS_PATH : pathname;
   const currentPage = [...navigation, settingsNavigation].find(
-    (item) => item.path === pathname,
+    (item) => item.path === section,
   );
 
   return (

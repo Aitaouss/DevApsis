@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Dialog } from "@base-ui/react/dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FolderPlus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -8,82 +7,32 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { bulkRegistrationNotification, discoveryNotification } from "./project-notifications";
-import { projectGitKey } from "./project-git";
-import { ProjectRow, projectTechnologiesKey } from "./project-technologies";
+import { ProjectRow } from "./project-technologies";
+import { errorMessage, useProjectEditor } from "./project-editor";
+import { projectsQuery } from "./project-queries";
 import { projectService, type ProjectEntry, type ProjectScan } from "@/services/project.service";
-
-const queryKey = ["projects"] as const;
-
-type Editor =
-  | { action: "add"; path: string }
-  | { action: "rename"; project: ProjectEntry }
-  | { action: "remove"; project: ProjectEntry };
-
-function errorMessage(error: unknown) {
-  return typeof error === "string" && error.trim() ? error : "An unexpected error occurred. Try again.";
-}
 
 export function ProjectsPage() {
   const client = useQueryClient();
   const notify = useToast();
   const [includeNested, setIncludeNested] = useState(false);
   const [search, setSearch] = useState("");
-  const [editor, setEditor] = useState<Editor | null>(null);
+  const editor = useProjectEditor();
   const [preview, setPreview] = useState<ProjectScan | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [failures, setFailures] = useState<Map<string, string>>(new Map());
   const [added, setAdded] = useState(0);
-  const [name, setName] = useState("");
-  const query = useQuery({
-    queryKey,
-    queryFn: projectService.list,
-    staleTime: 0,
-    networkMode: "always",
-    retry: false,
-  });
+  const query = useQuery(projectsQuery);
 
   const picker = useMutation({
     mutationFn: projectService.pick,
     networkMode: "always",
     onSuccess: (selection) => {
       if (selection) {
-        setName(selection.defaultName);
-        setEditor({ action: "add", path: selection.path });
+        editor.open({ action: "add", path: selection.path }, selection.defaultName);
       }
     },
     onError: (error) => notify({ type: "error", title: "Could not select a project directory", description: errorMessage(error) }),
-  });
-
-  const update = useMutation({
-    networkMode: "always",
-    mutationFn: ({ editor, name }: { editor: Editor; name: string }) => {
-      switch (editor.action) {
-        case "add": return projectService.register(editor.path, name);
-        case "rename": return projectService.rename(editor.project.id, name);
-        case "remove": return projectService.remove(editor.project.id);
-      }
-    },
-    onSuccess: async (_, { editor, name }) => {
-      const title = { add: "Project registered", rename: "Project renamed", remove: "Registration removed" };
-      const description = editor.action === "add"
-        ? `“${name.trim()}” was added to your projects.`
-        : editor.action === "rename"
-          ? `“${editor.project.name}” is now “${name.trim()}”.`
-          : `“${editor.project.name}” was removed from your projects.`;
-      notify({ type: "success", title: title[editor.action], description });
-      setEditor(null);
-      if (editor.action === "remove") {
-        client.removeQueries({ queryKey: projectTechnologiesKey(editor.project.id), exact: true });
-        client.removeQueries({ queryKey: projectGitKey(editor.project.id), exact: true });
-      }
-      await client.invalidateQueries({ queryKey });
-    },
-    onError: (error, { editor, name }) => {
-      const title = { add: "Could not register project", rename: "Could not rename project", remove: "Could not remove registration" };
-      const projectName = editor.action === "add" ? name.trim() : editor.project.name;
-      const reason = errorMessage(error);
-      notify({ type: "error", title: title[editor.action], description: projectName ? `“${projectName}”. ${reason}` : reason });
-    },
   });
 
   const discovery = useMutation({
@@ -116,7 +65,7 @@ export function ProjectsPage() {
           ? { ...candidate, alreadyRegistered: true } : candidate),
       });
       notify(bulkRegistrationNotification(registered.size, errors.size));
-      if (registered.size) await client.invalidateQueries({ queryKey });
+      if (registered.size) await client.invalidateQueries({ queryKey: projectsQuery.queryKey });
     },
     onError: (error, paths) => notify({
       type: "error",
@@ -136,19 +85,15 @@ export function ProjectsPage() {
   }
 
   function openEditor(action: "rename" | "remove", project: ProjectEntry) {
-    update.reset();
     picker.reset();
-    setName(project.name);
-    setEditor({ action, project });
+    editor.open({ action, project }, project.name);
   }
 
   const filter = search.trim().toLowerCase();
   const projects = query.data?.filter((project) =>
     project.name.toLowerCase().includes(filter) || project.path.toLowerCase().includes(filter)
   );
-  const title = editor?.action === "add" ? "Add project"
-    : editor?.action === "rename" ? "Rename project" : "Remove registration";
-  const busy = picker.isPending || update.isPending || discovery.isPending || bulk.isPending;
+  const busy = picker.isPending || editor.isPending || discovery.isPending || bulk.isPending;
 
   return (
     <section className="mx-auto grid max-w-5xl gap-4" aria-labelledby="projects-title">
@@ -166,7 +111,7 @@ export function ProjectsPage() {
           <Button variant="outline" disabled={busy} onClick={startDiscovery}>
             <Search aria-hidden="true" /> Discover projects
           </Button>
-          <Button disabled={busy} onClick={() => { update.reset(); picker.mutate(); }}>
+          <Button disabled={busy} onClick={() => picker.mutate()}>
             <FolderPlus aria-hidden="true" /> {picker.isPending ? "Selecting…" : "Add project"}
           </Button>
         </div>
@@ -285,45 +230,7 @@ export function ProjectsPage() {
         </>
       )}
 
-      <Dialog.Root open={editor !== null} onOpenChange={(open) => {
-        if (!open && !update.isPending) setEditor(null);
-      }}>
-        <Dialog.Portal>
-          <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50" />
-          <Dialog.Popup className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg border bg-popover p-4 text-popover-foreground shadow-lg">
-            {editor && (
-              <form className="grid gap-3" onSubmit={(event) => {
-                event.preventDefault();
-                if (!update.isPending) update.mutate({ editor, name });
-              }}>
-                <Dialog.Title className="text-base font-semibold">{title}</Dialog.Title>
-                <Dialog.Description className="break-all text-sm text-muted-foreground">
-                  {editor.action === "remove"
-                    ? `Remove “${editor.project.name}” from this list? Its files will stay on disk.`
-                    : editor.action === "add" ? editor.path : editor.project.path}
-                </Dialog.Description>
-                {editor.action !== "remove" && (
-                  <label className="grid gap-1.5 text-sm font-medium">
-                    Project name
-                    <Input required value={name} disabled={update.isPending}
-                      onChange={(event) => setName(event.target.value)} />
-                  </label>
-                )}
-                {update.isError && <p className="text-sm text-destructive">{errorMessage(update.error)}</p>}
-                <div className="flex justify-end gap-2">
-                  <Dialog.Close render={<Button type="button" variant="outline" disabled={update.isPending} />}>
-                    Cancel
-                  </Dialog.Close>
-                  <Button type="submit" variant={editor.action === "remove" ? "destructive" : "default"}
-                    disabled={update.isPending || (editor.action !== "remove" && !name.trim())}>
-                    {update.isPending ? "Saving…" : editor.action === "remove" ? "Remove registration" : "Save project"}
-                  </Button>
-                </div>
-              </form>
-            )}
-          </Dialog.Popup>
-        </Dialog.Portal>
-      </Dialog.Root>
+      {editor.dialog}
     </section>
   );
 }

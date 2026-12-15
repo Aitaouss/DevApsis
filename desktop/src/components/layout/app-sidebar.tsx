@@ -1,4 +1,5 @@
-import { NavLink, useLocation } from "react-router";
+import { PROJECT_DETAILS_ROUTE, PROJECTS_PATH } from "@/pages/projects/project-route";
+import { matchPath, NavLink, useLocation } from "react-router";
 
 import {
   Sidebar,
@@ -50,7 +51,7 @@ export function AppSidebar() {
               {navigation.map((item) => (
                 <SidebarMenuItem key={item.path}>
                   <SidebarMenuButton
-                    isActive={pathname === item.path}
+                    isActive={pathname === item.path || (item.path === PROJECTS_PATH && Boolean(matchPath(PROJECT_DETAILS_ROUTE, pathname)))}
                     tooltip={item.title}
                     render={
                       <NavLink
