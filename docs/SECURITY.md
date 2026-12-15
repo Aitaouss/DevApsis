@@ -22,4 +22,4 @@ Use the repository’s [Security tab](https://github.com/Aitaouss/DevApsis/secur
 
 Project discovery inspects directory entries and marker metadata only within the chosen root. Descriptor-relative opens reject symlinks, including entries swapped before opening. The scan never opens manifest contents or runs project commands. Bulk registration requires an explicit selection from the in-memory preview and writes only to the local registry.
 
-Technology detection accepts a registry ID only. It reads directory metadata within the registered root, skips symlinks and opens no project files. Scan results stay in memory and carry no source or manifest contents.
+Technology detection accepts a registry ID only. It reads directory metadata within the registered root, skips symlinks and opens only the explicitly allowlisted manifests described in the architecture. Descriptor-relative file opens reject symlinks and non-regular files. Manifest reads are size- and count-limited. The scanner does not load environment files, follow requirements includes, execute scripts or resolve XML external entities. Scan results stay in memory and carry no source or manifest contents.

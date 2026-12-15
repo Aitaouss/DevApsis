@@ -1,23 +1,17 @@
 import { useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Folder, FolderPlus, Search } from "lucide-react";
+import { FolderPlus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { bulkRegistrationNotification, discoveryNotification } from "./project-notifications";
-import { ProjectTechnologies, projectTechnologiesKey } from "./project-technologies";
+import { ProjectRow, projectTechnologiesKey } from "./project-technologies";
 import { projectService, type ProjectEntry, type ProjectScan } from "@/services/project.service";
 
 const queryKey = ["projects"] as const;
-
-const availabilityLabels = {
-  available: "Available",
-  missing: "Missing",
-  inaccessible: "Inaccessible",
-};
 
 type Editor =
   | { action: "add"; path: string }
@@ -250,45 +244,43 @@ export function ProjectsPage() {
       )}
 
       {query.data && (
-        <Card>
-          <CardContent className="grid gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <Input className="max-w-sm" type="search" aria-label="Search projects"
+        <>
+          <div className="flex items-center gap-2">
+            <label className="relative min-w-0 flex-1">
+              <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input className="h-9 pl-9" type="search" aria-label="Search projects"
                 placeholder="Search by name or path…" value={search}
                 onChange={(event) => setSearch(event.target.value)} />
-              <Button variant="outline" disabled={query.isFetching} onClick={() => void query.refetch()}>
-                Refresh
-              </Button>
-            </div>
+            </label>
+            <Button variant="outline" disabled={query.isFetching} onClick={() => void query.refetch()}>
+              Refresh
+            </Button>
+          </div>
+          <Card className="py-0">
             {projects?.length ? (
-              <ul className="divide-y divide-border">
+              <ul className="divide-y divide-border px-3">
                 {projects.map((project) => (
-                  <li key={project.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                    <div className="min-w-0 flex-1 basis-52">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Folder className="size-4 shrink-0 text-primary" aria-hidden="true" />
-                        <h2 className="min-w-0 break-all text-sm font-medium">{project.name}</h2>
-                        <Badge variant="outline">{availabilityLabels[project.availability]}</Badge>
-                      </div>
-                      <p className="mt-1 break-all font-mono text-xs text-muted-foreground">{project.path}</p>
-                      <ProjectTechnologies project={project} />
-                    </div>
-                    <div className="flex gap-2">
-                      <Button variant="outline" size="sm" disabled={busy} aria-label={`Rename ${project.name}`}
-                        onClick={() => openEditor("rename", project)}>Rename</Button>
-                      <Button variant="ghost" size="sm" disabled={busy} aria-label={`Remove ${project.name}`}
-                        onClick={() => openEditor("remove", project)}>Remove</Button>
-                    </div>
-                  </li>
+                  <ProjectRow
+                    key={project.id}
+                    project={project}
+                    busy={busy}
+                    onRename={() => openEditor("rename", project)}
+                    onRemove={() => openEditor("remove", project)}
+                  />
                 ))}
               </ul>
             ) : (
-              <p className="py-4 text-sm text-muted-foreground">
+              <CardContent className="py-4 text-sm text-muted-foreground">
                 {query.data.length ? "No projects match your search." : "No registered projects yet. Select Add project to choose a directory."}
-              </p>
+              </CardContent>
             )}
-          </CardContent>
-        </Card>
+          </Card>
+          {query.data.length > 0 && (
+            <p className="text-sm text-muted-foreground">
+              {query.data.length} registered {query.data.length === 1 ? "project" : "projects"}
+            </p>
+          )}
+        </>
       )}
 
       <Dialog.Root open={editor !== null} onOpenChange={(open) => {

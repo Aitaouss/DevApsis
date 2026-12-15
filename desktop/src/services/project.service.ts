@@ -36,10 +36,20 @@ export type TechnologyScanReason =
   | "directoryLimit"
   | "entryLimit"
   | "unreadableEntries"
-  | "unsupportedNames";
+  | "unsupportedNames"
+  | "manifestBudgetLimit"
+  | "manifestTooLarge"
+  | "malformedManifest";
+
+export interface StackEvidence {
+  name: string;
+  confidence: "confirmed" | "possible" | "conflicting";
+}
 
 export interface TechnologyDetection {
   technologies: { name: string; confidence: "confirmed" | "possible" }[];
+  frameworks: StackEvidence[];
+  packageManagers: StackEvidence[];
   unavailable: boolean;
   incompleteReasons: TechnologyScanReason[];
 }

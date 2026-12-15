@@ -28,7 +28,7 @@ Version 1.0 draft. MUST = beta release gate; SHOULD = desirable beta improvement
 - **Implemented on macOS Apple silicon.** SYS-01 includes live CPU/RAM, in-memory 60-second charts and mounted volume capacity. SYS-02 includes visible process discovery. SYS-03 and RUN-03 include visible TCP listeners and UDP bindings, with ownership and coverage limits. PRIV-01 applies to these core operations.
 - **Partially implemented.** UI-01 includes working Overview, Projects, Processes, Ports and Settings. Logs and Doctor are placeholders. DATA-01 currently applies only to local UI preferences. SQLite is planned.
 - **Implemented.** PRJ-01 supports local registration, canonical-path deduplication, search, renaming and confirmed removal. Bounded marker-based discovery adds a preview and optional bulk registration from a user-selected directory.
-- **Partially implemented.** PRJ-02 shows bounded language evidence from recognized manifest names, configuration names and source extensions. Package manager and declared runtime evidence remain planned.
+- **Partially implemented.** PRJ-02 shows bounded language evidence from recognized manifest names, configuration names and source extensions. Framework and package-manager evidence also uses bounded manifest reads and lockfile metadata. Declared runtime versions remain planned.
 - **Planned.** Process association (PRJ-03), managed launch and termination (RUN-01 and RUN-02), live logs (LOG), diagnostics (DIA) and sanitized exports (EXP).
 
 ## Planned diagnostic rules

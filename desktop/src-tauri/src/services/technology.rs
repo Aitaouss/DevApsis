@@ -1,11 +1,12 @@
 use serde::Serialize;
 use std::path::Path;
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "camelCase")]
 enum Confidence {
     Possible,
     Confirmed,
+    Conflicting,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -22,19 +23,31 @@ enum IncompleteReason {
     EntryLimit,
     UnreadableEntries,
     UnsupportedNames,
+    ManifestBudgetLimit,
+    ManifestTooLarge,
+    MalformedManifest,
 }
 
 #[derive(Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Detection {
     technologies: Vec<Technology>,
+    frameworks: Vec<Technology>,
+    package_managers: Vec<Technology>,
     unavailable: bool,
     incomplete_reasons: Vec<IncompleteReason>,
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
+#[path = "technology/stack.rs"]
+mod stack;
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 mod native {
-    use super::*;
+    use super::{
+        stack::{Findings, ManifestBudget, Stack},
+        *,
+    };
     use crate::services::discovery::native::{
         Directory, entry_kind, excluded, open_absolute, open_dir,
     };
@@ -130,7 +143,9 @@ mod native {
         directories: usize,
         entries: usize,
         entry_limit: usize,
-        evidence: BTreeMap<&'static str, Confidence>,
+        evidence: Findings,
+        stack: Stack,
+        manifest_budget: ManifestBudget,
         incomplete_reasons: BTreeSet<IncompleteReason>,
     }
 
@@ -144,6 +159,7 @@ mod native {
                 return;
             };
             let mut children = Vec::new();
+            let mut directory_stack = Stack::default();
             loop {
                 let (name, kind) = match directory.next() {
                     Ok(Some(entry)) => entry,
@@ -155,7 +171,7 @@ mod native {
                 };
                 if self.entries >= self.entry_limit {
                     self.incomplete_reasons.insert(EntryLimit);
-                    return;
+                    break;
                 }
                 self.entries += 1;
                 if excluded_from_detection(name.to_bytes()) {
@@ -180,6 +196,13 @@ mod native {
                         self.incomplete_reasons.insert(UnreadableEntries);
                     }
                     Some(libc::S_IFREG) => {
+                        self.manifest_budget.observe(
+                            &mut directory_stack,
+                            raw,
+                            name,
+                            name_str,
+                            &mut self.incomplete_reasons,
+                        );
                         if let Some((language, confidence)) = evidence(name_str) {
                             if confidence == Confidence::Confirmed {
                                 self.evidence.insert(language, confidence);
@@ -191,6 +214,8 @@ mod native {
                     _ => {}
                 }
             }
+
+            self.stack.add_directory(directory_stack);
 
             // Gather local manifest and file evidence before spending the budget on children.
             children.sort_unstable_by(|a, b| {
@@ -230,18 +255,25 @@ mod native {
             entries: 0,
             entry_limit,
             evidence: BTreeMap::new(),
+            stack: Stack::default(),
+            manifest_budget: ManifestBudget::default(),
             incomplete_reasons: BTreeSet::new(),
         };
         scanner.scan_dir(directory, 0);
         Detection {
-            technologies: scanner
-                .evidence
-                .into_iter()
-                .map(|(name, confidence)| Technology { name, confidence })
-                .collect(),
+            technologies: technologies(scanner.evidence),
+            frameworks: technologies(scanner.stack.frameworks),
+            package_managers: technologies(scanner.stack.managers),
             unavailable: false,
             incomplete_reasons: scanner.incomplete_reasons.into_iter().collect(),
         }
+    }
+
+    fn technologies(findings: Findings) -> Vec<Technology> {
+        findings
+            .into_iter()
+            .map(|(name, confidence)| Technology { name, confidence })
+            .collect()
     }
 
     pub fn detect(root: &Path) -> Detection {
@@ -270,10 +302,10 @@ mod tests {
         sync::atomic::{AtomicUsize, Ordering},
     };
 
-    struct Fixture(PathBuf);
+    pub(super) struct Fixture(pub(super) PathBuf);
 
     impl Fixture {
-        fn new() -> Self {
+        pub(super) fn new() -> Self {
             static SEQUENCE: AtomicUsize = AtomicUsize::new(0);
             let temp = std::env::temp_dir().canonicalize().unwrap();
             loop {
@@ -290,7 +322,7 @@ mod tests {
             }
         }
 
-        fn file(&self, path: &str, contents: &[u8]) {
+        pub(super) fn file(&self, path: &str, contents: &[u8]) {
             let path = self.0.join(path);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, contents).unwrap();
@@ -458,5 +490,225 @@ mod tests {
         assert!(project::registered_path(&file, directory.to_str().unwrap()).is_err());
         project::remove(&file, "1").unwrap();
         assert!(project::registered_path(&file, "1").is_err());
+    }
+}
+
+#[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
+mod stack_tests {
+    use super::tests::Fixture as Project;
+    use super::*;
+    use std::os::unix::fs::symlink;
+
+    fn has(items: &[Technology], name: &str, confidence: Confidence) -> bool {
+        items
+            .iter()
+            .any(|item| item.name == name && item.confidence == confidence)
+    }
+
+    #[test]
+    fn finds_frontend_backend_desktop_and_mobile_frameworks_in_manifests() {
+        let project = Project::new();
+        project.file("apps/web/package.json", br#"{
+          "dependencies":{"react":"1","next":"1","vue":"1","nuxt":"1","@angular/core":"1","svelte":"1"},
+          "devDependencies":{"@sveltejs/kit":"1","vite":"1","@nestjs/core":"1","express":"1","fastify":"1"},
+          "optionalDependencies":{"electron":"1","react-native":"1","expo":"1"},
+          "peerDependencies":{"@tauri-apps/api":"1"}
+        }"#);
+        project.file("apps/api/pyproject.toml", b"[project]\ndependencies = ['fastapi[standard]>=1', 'Django>=5']\n[project.optional-dependencies]\nweb = ['Flask>=3']\n");
+        project.file(
+            "apps/shop/composer.json",
+            br#"{"require":{"laravel/framework":"^12"}}"#,
+        );
+        project.file("apps/spring/pom.xml", br#"<project xmlns="http://maven.apache.org/POM/4.0.0">
+          <parent><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-parent</artifactId></parent>
+        </project>"#);
+        project.file(
+            "apps/flutter/pubspec.yaml",
+            b"name: app\ndependencies:\n  flutter:\n    sdk: flutter\n",
+        );
+        let scan = detect(&project.0);
+        for name in [
+            "React",
+            "Next.js",
+            "Vue",
+            "Nuxt",
+            "Angular",
+            "Svelte",
+            "SvelteKit",
+            "Vite",
+            "NestJS",
+            "Express",
+            "Fastify",
+            "FastAPI",
+            "Django",
+            "Flask",
+            "Laravel",
+            "Spring Boot",
+            "Tauri",
+            "Electron",
+            "React Native",
+            "Expo",
+        ] {
+            assert!(has(&scan.frameworks, name, Confidence::Confirmed), "{name}");
+        }
+        assert!(has(&scan.frameworks, "Flutter", Confidence::Possible));
+        assert_eq!(scan.frameworks.len(), 21);
+        assert!(scan.incomplete_reasons.is_empty());
+    }
+
+    #[test]
+    fn distinct_monorepo_directories_can_use_all_supported_managers() {
+        let project = Project::new();
+        for (path, bytes) in [
+            ("apps/npm/package-lock.json", &b""[..]),
+            (
+                "apps/pnpm/package.json",
+                br#"{"packageManager":"pnpm@10.0.0"}"#,
+            ),
+            ("apps/yarn/yarn.lock", b""),
+            ("apps/bun/bun.lockb", b""),
+            (
+                "apps/pip/requirements.txt",
+                b"# pinned requirements\nFlask==3\n-r private-req.txt\n",
+            ),
+            (
+                "apps/poetry/pyproject.toml",
+                b"[tool.poetry]\n[tool.poetry.group.dev.dependencies]\ndjango = '^5'\n",
+            ),
+            ("apps/uv/uv.lock", b""),
+            (
+                "apps/rust/Cargo.toml",
+                b"[workspace.dependencies]\nrenamed = { package = 'tauri', version = '2' }\n",
+            ),
+            ("apps/php/composer.lock", b""),
+            ("apps/go/go.mod", b""),
+            (
+                "apps/maven/pom.xml",
+                b"<project><modelVersion>4.0.0</modelVersion></project>",
+            ),
+            ("apps/gradle/gradle.lockfile", b""),
+        ] {
+            project.file(path, bytes);
+        }
+        let scan = detect(&project.0);
+        for name in [
+            "npm",
+            "pnpm",
+            "Yarn",
+            "Bun",
+            "Poetry",
+            "uv",
+            "Cargo",
+            "Composer",
+            "Go modules",
+            "Maven",
+            "Gradle",
+        ] {
+            assert!(
+                has(&scan.package_managers, name, Confidence::Confirmed),
+                "{name}"
+            );
+        }
+        assert!(has(&scan.package_managers, "pip", Confidence::Possible));
+        assert_eq!(scan.package_managers.len(), 12);
+        assert!(has(&scan.frameworks, "Tauri", Confidence::Confirmed));
+        assert!(has(&scan.frameworks, "Django", Confidence::Confirmed));
+        assert!(has(&scan.frameworks, "Flask", Confidence::Confirmed));
+        assert!(scan.incomplete_reasons.is_empty());
+    }
+
+    #[test]
+    fn conflicting_lockfiles_and_declarations_are_scoped_to_one_directory() {
+        let project = Project::new();
+        project.file("apps/web/package-lock.json", b"");
+        project.file(
+            "apps/web/package.json",
+            br#"{"packageManager":"pnpm@9","scripts":{"start":"next dev"}}"#,
+        );
+        project.file("apps/mobile/yarn.lock", b"");
+        project.file(
+            "apps/mobile/react-native.config.js",
+            b"throw new Error('never evaluate');",
+        );
+        project.file(
+            "apps/other/vite.config.ts",
+            b"throw new Error('never evaluate');",
+        );
+        let scan = detect(&project.0);
+        assert!(has(&scan.package_managers, "npm", Confidence::Conflicting));
+        assert!(has(&scan.package_managers, "pnpm", Confidence::Conflicting));
+        assert!(has(&scan.package_managers, "Yarn", Confidence::Confirmed));
+        assert!(has(&scan.frameworks, "React Native", Confidence::Possible));
+        assert!(has(&scan.frameworks, "Vite", Confidence::Possible));
+        assert!(scan.frameworks.iter().all(|tech| tech.name != "Next.js"));
+    }
+
+    #[test]
+    fn malformed_and_oversized_manifests_preserve_valid_partial_results() {
+        let project = Project::new();
+        project.file("bad/package.json", br#"{"dependencies":{"react":"1""#);
+        project.file(
+            "bad/pyproject.toml",
+            b"[project\ndependencies = ['fastapi']",
+        );
+        project.file(
+            "bad/pom.xml",
+            b"<!DOCTYPE project SYSTEM 'file:///outside'><project></project>",
+        );
+        project.file("large/composer.json", &vec![b' '; 128 * 1024 + 1]);
+        project.file("valid/package.json", br#"{"dependencies":{"vite":"1"}}"#);
+        let scan = detect(&project.0);
+        assert_eq!(
+            scan.incomplete_reasons,
+            [
+                IncompleteReason::ManifestTooLarge,
+                IncompleteReason::MalformedManifest
+            ]
+        );
+        assert_eq!(scan.frameworks.len(), 1);
+        assert!(has(&scan.frameworks, "Vite", Confidence::Confirmed));
+    }
+
+    #[test]
+    fn does_not_follow_manifest_or_lockfile_symlinks_or_read_unlisted_files() {
+        let project = Project::new();
+        let outside = Project::new();
+        outside.file("package.json", br#"{"dependencies":{"next":"1"}}"#);
+        outside.file("pnpm-lock.yaml", b"");
+        symlink(
+            outside.0.join("package.json"),
+            project.0.join("package.json"),
+        )
+        .unwrap();
+        symlink(
+            outside.0.join("pnpm-lock.yaml"),
+            project.0.join("pnpm-lock.yaml"),
+        )
+        .unwrap();
+        project.file(".env", br#"{"dependencies":{"electron":"1"}}"#);
+        project.file("tsconfig.json", br#"{"dependencies":{"react":"1"}}"#);
+        project.file(
+            "pubspec.yaml",
+            b"dependencies:\n  something:\n    flutter:\n      sdk: flutter\n",
+        );
+        let scan = detect(&project.0);
+        assert!(scan.frameworks.is_empty());
+        assert!(scan.package_managers.is_empty());
+        assert!(scan.incomplete_reasons.is_empty());
+    }
+
+    #[test]
+    fn manifest_open_budget_keeps_source_detection_available() {
+        let project = Project::new();
+        for index in 0..99 {
+            project.file(&format!("packages/app-{index:02}/package.json"), b"{}");
+        }
+        project.file("z-last/app.ts", b"");
+        let scan = detect(&project.0);
+        assert_eq!(
+            scan.incomplete_reasons,
+            [IncompleteReason::ManifestBudgetLimit]
+        );
+        assert!(has(&scan.technologies, "TypeScript", Confidence::Confirmed));
     }
 }

@@ -37,3 +37,5 @@ strip = true
 
 [target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
 libc = "0.2"
+toml = "1.2"
+quick-xml = "0.42"

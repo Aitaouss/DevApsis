@@ -1,10 +1,14 @@
+import { useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { RefreshCw } from "lucide-react";
+import { Box, ChevronDown, CircleCheck, FolderCode, Layers3, MoreHorizontal, RefreshCw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/components/ui/toast";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { projectService, type ProjectEntry, type TechnologyScanReason } from "@/services/project.service";
+import { projectService, type ProjectEntry, type StackEvidence, type TechnologyScanReason } from "@/services/project.service";
+
+import { projectScanState } from "./project-scan-state";
 
 const languageDots = {
   amber: "bg-amber-600 dark:bg-amber-400",
@@ -42,12 +46,28 @@ const scanReasonLabels: Record<TechnologyScanReason, string> = {
   entryLimit: "The scan reached its 8,000-entry limit.",
   unreadableEntries: "Some directories or entries could not be read.",
   unsupportedNames: "Some filenames could not be decoded.",
+  manifestBudgetLimit: "The scan reached its manifest read budget.",
+  manifestTooLarge: "Some manifests exceeded 128 KiB.",
+  malformedManifest: "Some manifests could not be parsed.",
 };
 
 export const projectTechnologiesKey = (id: string) =>
   ["project-technologies", id] as const;
 
-export function ProjectTechnologies({ project }: { project: ProjectEntry }) {
+const availabilityStyles = {
+  available: { label: "Available", dot: "bg-emerald-500" },
+  missing: { label: "Missing", dot: "bg-amber-500" },
+  inaccessible: { label: "Inaccessible", dot: "bg-destructive" },
+};
+
+export function ProjectRow({ project, busy, onRename, onRemove }: {
+  project: ProjectEntry;
+  busy: boolean;
+  onRename: () => void;
+  onRemove: () => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const detailsId = useId();
   const notify = useToast();
   const available = project.availability === "available";
   const scan = useQuery({
@@ -72,7 +92,7 @@ export function ProjectTechnologies({ project }: { project: ProjectEntry }) {
       });
       return;
     }
-    const count = data.technologies.length;
+    const count = data.technologies.length + data.frameworks.length + data.packageManagers.length;
     const details = data.incompleteReasons.map((reason) => scanReasonLabels[reason]).join(" ");
     notify({
       type: details ? "warning" : "success",
@@ -83,76 +103,151 @@ export function ProjectTechnologies({ project }: { project: ProjectEntry }) {
     });
   }
 
-  const reasons = scan.data?.incompleteReasons ?? [];
-  const showReasonTooltip = available && !scan.data?.unavailable && !scan.isFetching && !scan.isError && reasons.length > 0;
-  const message =
-    !available || scan.data?.unavailable
-      ? "Technology detection unavailable"
-      : scan.isError
-        ? scan.data
-          ? "Refresh failed · showing last scan"
-          : "Technology detection unavailable"
-        : scan.isFetching
-          ? "Scanning technologies…"
-          : !scan.data?.technologies.length
-            ? reasons.length
-              ? "Unknown technologies · scan incomplete"
-              : "Unknown technologies"
-            : reasons.length
-              ? "Scan incomplete"
-              : null;
-
-  const technologies = available ? scan.data?.technologies : undefined;
+  const { data, phase, incompleteReasons, showSummaryStatus } = projectScanState(available, scan.data, scan, expanded);
+  const status = availabilityStyles[project.availability];
+  const canRefresh = available && !scan.isFetching;
+  const scanStatus = <ScanStatus phase={phase} reasons={incompleteReasons} />;
 
   return (
-    <div
-      className="mt-2 flex flex-wrap items-center gap-1.5"
-      aria-label="Technologies"
-      role="group"
-    >
-      {technologies?.map(({ name, confidence }) => (
-        <Badge
-          key={name}
-          variant="secondary"
-          className="opacity-80 h-6 rounded-md bg-secondary px-2 py-0.5 text-xs font-normal text-secondary-foreground"
-        >
-          <span
-            aria-hidden="true"
-            className={`size-[7px] shrink-0 rounded-full ${languageDotStyles.get(name) ?? "bg-muted-foreground"}`}
-          />
-          {confidence === "possible" ? `Possible ${name}` : name}
-        </Badge>
-      ))}
-      {message && (
-        <span role="status" className="text-xs text-muted-foreground">
-          {showReasonTooltip ? (
-            <Tooltip>
-              <TooltipTrigger
-                type="button"
-                className="cursor-help rounded-sm underline decoration-dotted underline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
-              >
-                {message}
-              </TooltipTrigger>
-              <TooltipContent>
-                <ul className="space-y-1">
-                  {reasons.map((reason) => <li key={reason}>{scanReasonLabels[reason]}</li>)}
-                </ul>
-              </TooltipContent>
-            </Tooltip>
-          ) : message}
+    <li className="grid gap-2.5 py-3">
+      <div className="flex items-start gap-2">
+        <span className="grid size-9 shrink-0 place-items-center rounded-md bg-primary/10 text-primary">
+          <FolderCode aria-hidden="true" className="size-4" />
         </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-baseline gap-x-2">
+            <h2 className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{project.name}</h2>
+            <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span aria-hidden="true" className={`size-1.5 rounded-full ${status.dot}`} />
+              {status.label}
+            </span>
+          </div>
+          <p className="mt-0.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">{project.path}</p>
+        </div>
+        <div className="flex shrink-0 items-center gap-0.5">
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon-sm" aria-label={`Actions for ${project.name}`} />}>
+              <MoreHorizontal aria-hidden="true" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-40">
+              <DropdownMenuItem disabled={!canRefresh} onClick={() => void refresh()}>Refresh technologies</DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem disabled={busy} onClick={onRename}>Rename</DropdownMenuItem>
+              <DropdownMenuItem disabled={busy} variant="destructive" onClick={onRemove}>Remove</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={`${expanded ? "Collapse" : "Expand"} technology details for ${project.name}`}
+            aria-expanded={expanded}
+            aria-controls={detailsId}
+            onClick={() => setExpanded((open) => !open)}
+          >
+            <ChevronDown aria-hidden="true" className={expanded ? "rotate-180" : undefined} />
+          </Button>
+        </div>
+      </div>
+      {Boolean(data?.technologies.length || showSummaryStatus) && (
+        <div className="flex flex-wrap items-center gap-1.5" aria-label="Technologies" role="group">
+          {data?.technologies.map(({ name, confidence }) => (
+            <Badge
+              key={name}
+              variant="secondary"
+              className="opacity-80 h-6 rounded-md bg-secondary px-2 py-0.5 text-xs font-normal text-secondary-foreground"
+            >
+              <span aria-hidden="true" className={`size-[7px] shrink-0 rounded-full ${languageDotStyles.get(name) ?? "bg-muted-foreground"}`} />
+              {confidence === "possible" ? `Possible ${name}` : name}
+            </Badge>
+          ))}
+          {showSummaryStatus && scanStatus}
+        </div>
       )}
-      <Button
-        type="button"
-        size="icon-xs"
-        variant="ghost"
-        disabled={!available || scan.isFetching}
-        aria-label={`Refresh technologies for ${project.name}`}
-        title="Refresh technologies"
-        onClick={() => void refresh()}
-      >
-        <RefreshCw aria-hidden="true" />
-      </Button>
+      <div id={detailsId} hidden={!expanded} className={expanded ? undefined : "hidden"}>
+        {expanded && (
+          <section aria-labelledby={`${detailsId}-title`} className="grid gap-3 rounded-md bg-background/40 p-3">
+            <h3 id={`${detailsId}-title`} className="text-sm font-medium">Technology details</h3>
+            <dl className="grid gap-2">
+              <StackRow label="Frameworks" icon={Layers3} evidence={data?.frameworks ?? []} />
+              <StackRow label="Package managers" icon={Box} evidence={data?.packageManagers ?? []} />
+            </dl>
+            <div className="flex items-center justify-between gap-2 border-t border-border pt-2">
+              {scanStatus}
+              <Button type="button" size="icon-sm" variant="ghost" disabled={!canRefresh}
+                aria-label={`Refresh technologies for ${project.name}`} onClick={() => void refresh()}>
+                <RefreshCw aria-hidden="true" />
+              </Button>
+            </div>
+          </section>
+        )}
+      </div>
+    </li>
+  );
+}
+
+const phaseLabels = {
+  complete: "Technology scan complete",
+  incomplete: "Scan incomplete",
+  scanning: "Scanning technologies…",
+  stale: "Refresh failed · showing last scan",
+  unavailable: "Technology detection unavailable",
+  unknown: "Unknown technologies",
+};
+
+function ScanStatus({ phase, reasons }: {
+  phase: keyof typeof phaseLabels;
+  reasons: TechnologyScanReason[];
+}) {
+  return (
+    <span role="status" className="inline-flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+      {phase === "complete" && <CircleCheck aria-hidden="true" className="size-3.5 text-emerald-500" />}
+      {phase !== "incomplete" && phaseLabels[phase]}
+      {reasons.length > 0 && (
+        <Tooltip>
+          <TooltipTrigger type="button" className="cursor-help rounded-sm underline decoration-dotted underline-offset-2 focus-visible:outline-2 focus-visible:outline-ring">
+            {phase === "scanning" || phase === "stale" ? "Last scan incomplete" : "Scan incomplete"}
+          </TooltipTrigger>
+          <TooltipContent>
+            <ul className="space-y-1">
+              {reasons.map((reason) => <li key={reason}>{scanReasonLabels[reason]}</li>)}
+            </ul>
+          </TooltipContent>
+        </Tooltip>
+      )}
+    </span>
+  );
+}
+
+function StackRow({ label, icon: Icon, evidence }: {
+  label: string;
+  icon: typeof Layers3;
+  evidence: StackEvidence[];
+}) {
+  return (
+    <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm">
+      <dt className="inline-flex items-center gap-2 text-muted-foreground">
+        <Icon aria-hidden="true" className="size-3.5" />
+        {label}
+      </dt>
+      <dd className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1">
+        {!evidence.length && <span className="text-muted-foreground">—</span>}
+        {evidence.map(({ name, confidence }, index) => (
+          <span key={name} className="inline-flex items-baseline gap-1.5">
+            {index > 0 && <span aria-hidden="true" className="text-muted-foreground">·</span>}
+            {confidence === "conflicting" ? (
+              <Tooltip>
+                <TooltipTrigger type="button" className="cursor-help rounded-sm underline decoration-dotted underline-offset-2 focus-visible:outline-2 focus-visible:outline-ring">
+                  {name} <span className="text-muted-foreground">(conflict)</span>
+                </TooltipTrigger>
+                <TooltipContent>
+                  Competing package manager declarations or lockfiles were found in the same directory.
+                </TooltipContent>
+              </Tooltip>
+            ) : confidence === "possible" ? `Possible ${name}` : name}
+          </span>
+        ))}
+      </dd>
     </div>
   );
 }
