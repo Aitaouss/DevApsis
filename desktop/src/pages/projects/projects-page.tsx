@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { bulkRegistrationNotification, discoveryNotification } from "./project-notifications";
+import { projectGitKey } from "./project-git";
 import { ProjectRow, projectTechnologiesKey } from "./project-technologies";
 import { projectService, type ProjectEntry, type ProjectScan } from "@/services/project.service";
 
@@ -73,6 +74,7 @@ export function ProjectsPage() {
       setEditor(null);
       if (editor.action === "remove") {
         client.removeQueries({ queryKey: projectTechnologiesKey(editor.project.id), exact: true });
+        client.removeQueries({ queryKey: projectGitKey(editor.project.id), exact: true });
       }
       await client.invalidateQueries({ queryKey });
     },

@@ -66,7 +66,20 @@ function detectTechnologies(id: string, signal: AbortSignal): Promise<Technology
   return result;
 }
 
+export type ProjectGitInspection =
+  | { state: "notRepository" | "unavailable" | "failed" | "timedOut" }
+  | {
+      state: "repository";
+      repository: {
+        head: { state: "branch" | "unborn"; name: string } | { state: "detached" };
+        workingTree: { staged: number; modified: number; untracked: number };
+        upstream: { ahead: number; behind: number } | null;
+        latestCommit: { hash: string; subject: string; timestamp: number } | null;
+      };
+    };
+
 export const projectService = {
+  inspectGit: (id: string) => invoke<ProjectGitInspection>("inspect_project_git", { id }),
   detectTechnologies,
   discover: (includeNested: boolean) =>
     invoke<ProjectScan | null>("discover_projects", { includeNested }),

@@ -178,3 +178,15 @@ pub async fn detect_project_technologies(
     })
     .await
 }
+
+#[tauri::command]
+pub async fn inspect_project_git(
+    window: WebviewWindow,
+    id: String,
+) -> Result<crate::services::git::Inspection, String> {
+    run(window, move |_, file| {
+        let path = project::registered_path(file, &id)?;
+        Ok(crate::services::git::inspect(&path))
+    })
+    .await
+}

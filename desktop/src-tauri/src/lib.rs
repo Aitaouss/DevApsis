@@ -3,10 +3,12 @@ mod models;
 mod services;
 mod state;
 
+pub use services::git::run_worker as run_git_worker;
+
 use commands::project::{
     DiscoveryPreview, PendingProject, detect_project_technologies, discover_projects,
-    list_projects, pick_project_directory, register_discovered_projects, register_project,
-    remove_project, rename_project,
+    inspect_project_git, list_projects, pick_project_directory, register_discovered_projects,
+    register_project, remove_project, rename_project,
 };
 use commands::system::{
     get_cpu_info, get_disk_info, get_memory_info, get_platform, get_system_info,
@@ -40,6 +42,7 @@ pub fn run() {
             remove_project,
             discover_projects,
             detect_project_technologies,
+            inspect_project_git,
             register_discovered_projects
         ])
         .run(tauri::generate_context!())

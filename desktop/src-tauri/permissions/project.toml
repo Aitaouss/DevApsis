@@ -9,5 +9,6 @@ commands.allow = [
   "remove_project",
   "discover_projects",
   "detect_project_technologies",
+  "inspect_project_git",
   "register_discovered_projects",
 ]

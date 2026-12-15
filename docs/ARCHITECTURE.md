@@ -87,7 +87,7 @@ The Projects route lists and edits registrations through local IPC using offline
 
 The versioned `projects.json` registry lives in Tauri's per-user app-data directory. Records contain a stable registry-local ID, canonical path, name and registration time in Unix epoch milliseconds. Native mutations serialize through an advisory lock and write a synced temporary file before atomically replacing the registry. An unreadable, invalid or unsupported registry surfaces an error and keeps its existing contents. Missing directories remain registered. Removing a registration edits the registry only.
 
-The main window receives eight project commands through `allow-project-registry`. Tauri's dialog plugin provides the directory picker from Rust. Its dialog and filesystem plugin commands receive no webview permissions.
+The main window receives nine project commands through `allow-project-registry`. Tauri's dialog plugin provides the directory picker from Rust. Its dialog and filesystem plugin commands receive no webview permissions.
 
 ### Automatic discovery
 
@@ -106,3 +106,9 @@ Recognized source extensions provide confirmed language evidence. Manifest and c
 Known dependency and package-manager declarations provide confirmed evidence. Config filenames, pip requirements files and conventional block-form Flutter SDK declarations provide possible evidence. Several confirmed Node managers, Poetry and uv, or Maven and Gradle in the same directory produce conflicting evidence. Across separate monorepo directories those tools can coexist without a conflict. Evidenced dependencies are exact package names from recognized sections. Maven detection covers Spring Boot parents, direct dependencies and build plugins. Gradle scripts stay unevaluated and Flutter recognition covers the conventional SDK declaration. Results contain names and confidence only, with the scan status.
 
 The Projects page serializes scan requests and keeps results in memory for the app session. Cards allow manual refresh. Navigation, window focus and connectivity changes do not refresh cached results.
+
+### Git inspection
+
+Expanded Projects rows load a Git snapshot by registered project ID and cache it in memory for the app session. The refresh control repeats the inspection. The blocking command launches DevApsis in worker mode with a cleared environment, a three-second deadline and an 8 KiB response limit. The worker uses libgit2 with SSH and HTTPS features disabled. A system Git executable is optional.
+
+Inspection accepts a repository rooted at the registered directory. It verifies linked worktree metadata and its backlink, and checks that libgit2 resolves the expected working directory and metadata paths. It skips submodule contents and rejects config includes, custom attribute or ignore file paths, linked metadata it cannot verify, and alternate object stores. Ahead and behind compare existing local refs and may reflect a stale upstream. A file can count as both staged and modified. Snapshots contain counts, branch state and the latest commit hash, subject and timestamp.
