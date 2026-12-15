@@ -3,6 +3,10 @@ mod models;
 mod services;
 mod state;
 
+use commands::project::{
+    PendingProject, list_projects, pick_project_directory, register_project, remove_project,
+    rename_project,
+};
 use commands::system::{
     get_cpu_info, get_disk_info, get_memory_info, get_platform, get_system_info,
 };
@@ -14,6 +18,8 @@ use state::system::SystemState;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(PendingProject::default())
         .manage(SystemState::default())
         .manage(ProcessState::default())
         .manage(PortDiscovery::default())
@@ -24,7 +30,12 @@ pub fn run() {
             get_memory_info,
             get_disk_info,
             get_process_info,
-            get_port_info
+            get_port_info,
+            pick_project_directory,
+            list_projects,
+            register_project,
+            rename_project,
+            remove_project
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

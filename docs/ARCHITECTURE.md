@@ -2,9 +2,9 @@
 
 ## Implemented architecture
 
-The React application in `desktop/src` invokes typed commands in `desktop/src-tauri/src/commands`. Rust models define the response shape, services collect native data, and state owns the independent samplers. TanStack Query manages route-scoped refresh and cached responses. Zustand stores local preferences and bounded in-memory metric history. Project persistence and managed service events are planned.
+The React application in `desktop/src` invokes typed commands in `desktop/src-tauri/src/commands`. Rust models define the response shape, services collect native data, and state owns the independent samplers. TanStack Query manages route-scoped refresh and cached responses. Zustand stores local preferences and bounded in-memory metric history. The project registry uses local native storage. Managed service events are planned.
 
-The local `main` window receives only the `allow-monitoring` app permission. The [security policy](SECURITY.md) describes the production CSP and separate Vite development policy.
+The local `main` window receives the `allow-monitoring` and `allow-project-registry` app permissions. The [security policy](SECURITY.md) describes the production CSP and separate Vite development policy.
 
 | Command | Responsibility |
 |---|---|
@@ -80,3 +80,11 @@ Run `pnpm test` from `desktop/` with Node.js 22.18 or newer. Node's built-in tes
 On the development Mac during Phase 2.8.1, the debug process fixture returned 403 rows in a 76,874-byte JSON payload and took 1.97 ms initially and 1.73 ms on refresh. Three port fixture scans returned 40 endpoints in 9,925 bytes each and took 3.01, 2.38, and 2.79 ms. The timings measure the native collectors and exclude WebView IPC.
 
 In a five-minute foreground debug session with route changes, 21 samples of the DevApsis parent process showed 0.0–6.9% CPU and 75.8–113.3 MiB resident memory. Resident memory went from 96.9 to 83.7 MiB. The sample excludes WebKit helper processes. Both utilization charts reached 59 retained points during steady polling. Web Inspector showed each route's requests stopping when another route took over. This run preceded the hidden-document display-clock guard and the unsupported Processes query guard, which do not change the observed foreground polling configuration.
+
+## Project registry
+
+The Projects route lists and edits registrations through local IPC using offline-capable queries. Availability is refreshed when opening the page or selecting Refresh. The native picker returns a canonical directory and a suggested name. Rust accepts registration only for the current picker selection and revalidates the directory before saving. Availability checks open the directory without enumerating its entries or reading project files.
+
+The versioned `projects.json` registry lives in Tauri's per-user app-data directory. Records contain a stable registry-local ID, canonical path, name and registration time in Unix epoch milliseconds. Native mutations serialize through an advisory lock and write a synced temporary file before atomically replacing the registry. An unreadable, invalid or unsupported registry surfaces an error and keeps its existing contents. Missing directories remain registered. Removing a registration edits the registry only.
+
+The main window receives five project commands through `allow-project-registry`. Tauri's dialog plugin provides the directory picker from Rust. Its dialog and filesystem plugin commands receive no webview permissions.

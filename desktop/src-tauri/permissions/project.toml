@@ -1,0 +1,10 @@
+[[permission]]
+identifier = "allow-project-registry"
+description = "Select a local project directory and manage its registration"
+commands.allow = [
+  "pick_project_directory",
+  "list_projects",
+  "register_project",
+  "rename_project",
+  "remove_project",
+]

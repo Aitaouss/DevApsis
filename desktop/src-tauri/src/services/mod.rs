@@ -1,6 +1,7 @@
 pub mod disk;
 pub mod port;
 pub mod process;
+pub mod project;
 pub mod system;
 
 use std::time::{SystemTime, UNIX_EPOCH};

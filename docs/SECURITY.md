@@ -8,7 +8,7 @@ The macOS process collector maps fixed-size BSD and task metadata. It does not r
 
 ## WebView boundary
 
-The local `main` window has the `allow-monitoring` capability. It allows seven explicit app commands for platform, system, CPU, memory, disks, processes, and ports. There are no default core plugin grants, opener grants, remote origins, or generic execution commands. The application manifest enforces custom command permissions. The Rust code still owns the inputs, collection scope, and result validation.
+The local `main` window receives `allow-monitoring` for seven explicit monitoring commands and `allow-project-registry` for five registration commands. The Rust picker confirms user-selected directories. The WebView receives no generic dialog or filesystem grants. Project records stay in the per-user application data directory. There are no default core plugin grants, opener grants, remote origins, or generic execution commands. The application manifest enforces custom command permissions. The Rust code still owns the inputs, collection scope, and result validation.
 
 Production CSP starts at `default-src 'none'`. Scripts, styles, and fonts come from the packaged origin. Images also permit embedded data URLs for bundled UI assets. Connection sources are limited to Tauri's IPC transports, `ipc:` and `http://ipc.localhost`. Framing, objects, base URL overrides, and form submission are disabled. The theme bootstrap is a bundled local script, and chart styling uses bundled CSS variables. The separate development policy permits Vite's inline React Refresh script, injected styles, and loopback HMR. These exceptions are for the local development server. See [Tauri's CSP documentation](https://tauri.app/security/csp/).
 

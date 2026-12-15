@@ -26,12 +26,12 @@ test("production webview loads local assets and needs no inline scripts or style
   assert.match(read("../index.html"), /<script src="\/theme-init\.js"><\/script>/);
 });
 
-test("only the local main webview receives the monitoring permission", () => {
+test("only the local main webview receives the monitoring and project permissions", () => {
   assert.deepEqual(config.app.security.capabilities, [capability.identifier]);
   assert.deepEqual(capability.windows, ["main"]);
   assert.equal(capability.local ?? true, true);
   assert.equal(capability.remote, undefined);
-  assert.deepEqual(capability.permissions, ["allow-monitoring"]);
+  assert.deepEqual(capability.permissions, ["allow-monitoring", "allow-project-registry"]);
 
   const manifest = read("../src-tauri/permissions/monitoring.toml");
   const commandList = manifest.match(/commands\.allow = \[([^\]]+)\]/)?.[1] ?? "";
@@ -39,6 +39,14 @@ test("only the local main webview receives the monitoring permission", () => {
   assert.deepEqual(commands.sort(), [
     "get_cpu_info", "get_disk_info", "get_memory_info", "get_platform",
     "get_port_info", "get_process_info", "get_system_info",
+  ]);
+
+  const registry = read("../src-tauri/permissions/project.toml");
+  const registryList = registry.match(/commands\.allow = \[([^\]]+)\]/)?.[1] ?? "";
+  const registryCommands = [...registryList.matchAll(/"(\w+)"/g)].map((match) => match[1]);
+  assert.deepEqual(registryCommands.sort(), [
+    "list_projects", "pick_project_directory", "register_project",
+    "remove_project", "rename_project",
   ]);
 });
 

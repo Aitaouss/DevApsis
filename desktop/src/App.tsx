@@ -4,6 +4,9 @@ import { AppLayout } from "@/layouts/app-layout";
 import { PagePlaceholder } from "@/components/shared/page-placeholder";
 import { OverviewPage } from "@/pages/overview/overview-page";
 
+const ProjectsPage = lazy(() =>
+  import("@/pages/projects/projects-page").then(({ ProjectsPage }) => ({ default: ProjectsPage })),
+);
 const SettingsPage = lazy(() =>
   import("@/pages/settings/settings-page").then(({ SettingsPage }) => ({ default: SettingsPage })),
 );
@@ -67,6 +70,8 @@ function App() {
             element={
               page.path === "/" ? (
                 <OverviewPage />
+              ) : page.path === "/projects" ? (
+                <Suspense fallback={<RouteLoading />}><ProjectsPage /></Suspense>
               ) : page.path === "/settings" ? (
                 <Suspense fallback={<RouteLoading />}><SettingsPage /></Suspense>
               ) : page.path === "/processes" ? (
