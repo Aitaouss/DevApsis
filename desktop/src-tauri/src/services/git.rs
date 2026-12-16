@@ -58,9 +58,9 @@ mod native {
         ffi::OsStr,
         fs::{self, OpenOptions},
         io::{self, Read},
-        os::unix::fs::OpenOptionsExt,
+        os::{fd::AsRawFd, unix::fs::OpenOptionsExt},
         path::PathBuf,
-        process::{Command, Stdio},
+        process::{Child, Command, Stdio},
         thread,
         time::{Duration, Instant},
     };
@@ -83,36 +83,64 @@ mod native {
         else {
             return Inspection::Failed;
         };
-        let deadline = Instant::now() + DEADLINE;
-        loop {
-            match child.try_wait() {
-                Ok(Some(status)) if status.success() => break,
-                Ok(Some(_)) => return Inspection::Failed,
-                Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(10)),
-                result => {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return if result.is_ok() {
-                        Inspection::TimedOut
-                    } else {
-                        Inspection::Failed
-                    };
-                }
-            }
+        finish_worker(&mut child, DEADLINE)
+    }
+
+    fn finish_worker(child: &mut Child, timeout: Duration) -> Inspection {
+        let result = read_worker_response(child, timeout);
+        if !matches!(child.try_wait(), Ok(Some(_))) {
+            let _ = child.kill();
+            let _ = child.wait();
         }
-        let Some(output) = child.stdout.take() else {
+        result
+    }
+
+    fn read_worker_response(child: &mut Child, timeout: Duration) -> Inspection {
+        let Some(mut output) = child.stdout.take() else {
             return Inspection::Failed;
         };
-        let mut data = Vec::new();
-        if output
-            .take(MAX_RESPONSE + 1)
-            .read_to_end(&mut data)
-            .is_err()
-            || data.len() as u64 > MAX_RESPONSE
-        {
+        let fd = output.as_raw_fd();
+        // SAFETY: output owns fd for this call. fcntl changes only its status flags.
+        let nonblocking = unsafe {
+            let flags = libc::fcntl(fd, libc::F_GETFL);
+            flags >= 0 && libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) == 0
+        };
+        if !nonblocking {
             return Inspection::Failed;
         }
-        serde_json::from_slice(&data).unwrap_or(Inspection::Failed)
+        let deadline = Instant::now() + timeout;
+        let mut data = Vec::new();
+        let mut eof = false;
+        let mut buffer = [0; 4096];
+        while Instant::now() < deadline {
+            if !eof {
+                match output.read(&mut buffer) {
+                    Ok(0) => eof = true,
+                    Ok(count) => {
+                        if (data.len() + count) as u64 > MAX_RESPONSE {
+                            return Inspection::Failed;
+                        }
+                        data.extend_from_slice(&buffer[..count]);
+                        continue;
+                    }
+                    Err(error)
+                        if matches!(
+                            error.kind(),
+                            io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
+                        ) => {}
+                    Err(_) => return Inspection::Failed,
+                }
+            }
+            match child.try_wait() {
+                Ok(Some(status)) if !status.success() => return Inspection::Failed,
+                Ok(Some(_)) if eof => {
+                    return serde_json::from_slice(&data).unwrap_or(Inspection::Failed);
+                }
+                Ok(_) => thread::sleep(Duration::from_millis(10)),
+                Err(_) => return Inspection::Failed,
+            }
+        }
+        Inspection::TimedOut
     }
 
     pub fn worker_inspect(root: &Path) -> Inspection {
@@ -366,6 +394,37 @@ mod native {
             upstream,
             latest_commit,
         })
+    }
+    #[cfg(test)]
+    mod worker_tests {
+        use super::*;
+
+        #[test]
+        fn worker_timeout_kills_and_reaps_the_child() {
+            let mut child = Command::new("/bin/sleep")
+                .arg("5")
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap();
+            assert!(matches!(
+                finish_worker(&mut child, Duration::from_millis(60)),
+                Inspection::TimedOut
+            ));
+            assert!(child.try_wait().unwrap().is_some());
+        }
+
+        #[test]
+        fn worker_stops_excess_output_before_deadline() {
+            let mut child = Command::new("/usr/bin/yes")
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap();
+            assert!(matches!(
+                finish_worker(&mut child, DEADLINE),
+                Inspection::Failed
+            ));
+            assert!(child.try_wait().unwrap().is_some());
+        }
     }
 }
 

@@ -23,13 +23,14 @@ Version 1.0 draft. MUST = beta release gate; SHOULD = desirable beta improvement
 | PRIV-01 | MUST run core offline | No account, analytics, paid API or remote dependency for core operations |
 | EXP-01 | SHOULD export sanitized diagnostic reports | Preview report; redact paths and secret-bearing data; user chooses destination |
 
-## Phase 2 implementation status
+## Phase 2 and 3 implementation status
 
 - **Implemented on macOS Apple silicon.** SYS-01 includes live CPU/RAM, in-memory 60-second charts and mounted volume capacity. SYS-02 includes visible process discovery. SYS-03 and RUN-03 include visible TCP listeners and UDP bindings, with ownership and coverage limits. PRIV-01 applies to these core operations.
 - **Partially implemented.** UI-01 includes working Overview, Projects, Processes, Ports and Settings. Logs and Doctor are placeholders. DATA-01 currently applies only to local UI preferences. SQLite is planned.
 - **Implemented.** PRJ-01 supports local registration, canonical-path deduplication, search, renaming and confirmed removal. Bounded marker-based discovery adds a preview and optional bulk registration from a user-selected directory.
 - **Partially implemented.** PRJ-02 shows bounded language evidence from recognized manifest names, configuration names and source extensions. Framework and package-manager evidence also uses bounded manifest reads and lockfile metadata. Declared runtime versions remain planned.
 - **Implemented on macOS.** PRJ-03 associates processes by verified working directory and links endpoints by PID and process start time. The runtime view reports partial coverage.
+- **Verification limits.** Automated tests cover offline monitoring and project queries with mocked IPC, registry persistence, bounded discovery, manifest reads, Git inspection and runtime identity. The ARM64 package reached its first window without Vite under a network-deny profile. The product owner confirmed that all ten packaged acceptance checks passed, including offline functionality. Dedicated accessibility coverage and extended release profiling remain to be verified.
 - **Planned.** Managed launch and termination (RUN-01 and RUN-02), live logs (LOG), diagnostics (DIA) and sanitized exports (EXP).
 
 ## Planned diagnostic rules

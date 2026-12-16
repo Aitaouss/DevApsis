@@ -1,9 +1,29 @@
 import { queryOptions } from "@tanstack/react-query";
 import { projectService, type ProjectEntry } from "../../services/project.service.ts";
 
+const registryKey = ["projects"] as const;
+
 export const projectsQuery = queryOptions({
-  queryKey: ["projects"] as const,
-  queryFn: projectService.list,
+  queryKey: registryKey,
+  queryFn: async ({ client }) => {
+    const projects = await projectService.list();
+    const previous = client.getQueryData<ProjectEntry[]>(registryKey) ?? [];
+    const current = new Map(projects.map((project) => [project.id, project]));
+    for (const project of previous) {
+      const next = current.get(project.id);
+      if (next?.path === project.path && next.availability === project.availability) continue;
+      for (const key of [projectTechnologiesKey, projectGitKey, projectRuntimeKey]) {
+        const queryKey = key(project.id);
+        if (next) {
+          // Mark old evidence stale without inspecting a directory that just became unavailable.
+          void client.invalidateQueries({ queryKey, exact: true, refetchType: "none" });
+        } else {
+          client.removeQueries({ queryKey, exact: true });
+        }
+      }
+    }
+    return projects;
+  },
   staleTime: 0,
   networkMode: "always",
   retry: false,
@@ -23,7 +43,8 @@ export const projectGitKey = (id: string) => ["project-git", id] as const;
 const inspectionCache = {
   networkMode: "always",
   staleTime: Infinity,
-  gcTime: Infinity,
+  // Keep inactive inspection snapshots for quick navigation, then release their memory.
+  gcTime: 15 * 60 * 1000,
   retry: false,
   retryOnMount: false,
 } as const;

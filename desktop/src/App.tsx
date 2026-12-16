@@ -3,7 +3,9 @@ import { Routes, Route, Navigate } from "react-router";
 import { AppLayout } from "@/layouts/app-layout";
 import { PagePlaceholder } from "@/components/shared/page-placeholder";
 import { PROJECT_DETAILS_ROUTE, PROJECTS_PATH } from "@/pages/projects/project-route";
-import { OverviewPage } from "@/pages/overview/overview-page";
+const OverviewPage = lazy(() =>
+  import("@/pages/overview/overview-page").then(({ OverviewPage }) => ({ default: OverviewPage })),
+);
 
 const ProjectsPage = lazy(() =>
   import("@/pages/projects/projects-page").then(({ ProjectsPage }) => ({ default: ProjectsPage })),
@@ -73,7 +75,7 @@ function App() {
             path={page.path}
             element={
               page.path === "/" ? (
-                <OverviewPage />
+                <Suspense fallback={<RouteLoading />}><OverviewPage /></Suspense>
               ) : page.path === PROJECTS_PATH ? (
                 <Suspense fallback={<RouteLoading />}><ProjectsPage /></Suspense>
               ) : page.path === "/settings" ? (

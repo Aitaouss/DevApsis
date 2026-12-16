@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryObserver } from "@tanstack/react-query";
 import { createMemoryRouter, matchPath } from "react-router";
 import {
   PROJECTS_PATH, PROJECT_DETAILS_ROUTE, projectDetailsPath, projectDetailsState, projectTab,
@@ -102,4 +102,65 @@ test("route remount reuses an already running native technology inspection", asy
   response.resolve({ technologies: [] });
   assert.deepEqual(await first, await details);
   assert.equal(requests, 1);
+});
+
+test("registration availability changes invalidate cached evidence without starting an inspection", async (t) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "window");
+  let registered = [{ ...project, availability: "missing" }];
+  const calls = [];
+  Object.defineProperty(globalThis, "window", { configurable: true, value: {
+    __TAURI_INTERNALS__: { async invoke(command) {
+      calls.push(command);
+      return registered;
+    } },
+  } });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, "window", original);
+    else delete globalThis.window;
+  });
+  const client = new QueryClient();
+  try {
+    client.setQueryData(projectsQuery.queryKey, [project]);
+    const keys = [projectGitQuery(project), projectTechnologiesQuery(project), projectRuntimeQuery(project)];
+    for (const option of keys) {
+      assert.equal(option.gcTime, 15 * 60 * 1000);
+      client.setQueryData(option.queryKey, {});
+    }
+    await client.fetchQuery(projectsQuery);
+    for (const option of keys) assert.equal(client.getQueryState(option.queryKey).isInvalidated, true);
+    assert.deepEqual(calls, ["list_projects"]);
+    registered = [];
+    await client.fetchQuery(projectsQuery);
+    for (const option of keys) assert.equal(client.getQueryState(option.queryKey), undefined);
+    assert.deepEqual(calls, ["list_projects", "list_projects"]);
+  } finally {
+    client.clear();
+  }
+});
+
+test("project registry and all inspection queries complete when the WebView is offline", async (t) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const wasOnline = onlineManager.isOnline();
+  const calls = [];
+  onlineManager.setOnline(false);
+  Object.defineProperty(globalThis, "window", { configurable: true, value: {
+    __TAURI_INTERNALS__: { async invoke(command) {
+      calls.push(command);
+      return command === "list_projects" ? [project] : {};
+    } },
+  } });
+  const client = new QueryClient();
+  t.after(() => {
+    client.clear();
+    onlineManager.setOnline(wasOnline);
+    if (original) Object.defineProperty(globalThis, "window", original);
+    else delete globalThis.window;
+  });
+  await client.fetchQuery(projectsQuery);
+  await client.fetchQuery(projectTechnologiesQuery(project));
+  await client.fetchQuery(projectGitQuery(project));
+  await client.fetchQuery(projectRuntimeQuery(project));
+  assert.deepEqual(calls, [
+    "list_projects", "detect_project_technologies", "inspect_project_git", "inspect_project_runtime",
+  ]);
 });
