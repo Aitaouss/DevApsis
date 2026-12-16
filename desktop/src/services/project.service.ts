@@ -40,7 +40,17 @@ export type TechnologyScanReason =
   | "unsupportedNames"
   | "manifestBudgetLimit"
   | "manifestTooLarge"
-  | "malformedManifest";
+  | "malformedManifest"
+  | "malformedScripts"
+  | "scriptLimit";
+
+export interface ProjectCommandGroup {
+  directory: string;
+  package: string | null;
+  nodeManagers: string[];
+  scripts: { name: string; command: string }[];
+  suggestions: { manager: string; command: string }[];
+}
 
 export interface StackEvidence {
   name: string;
@@ -53,6 +63,7 @@ export interface TechnologyDetection {
   packageManagers: StackEvidence[];
   unavailable: boolean;
   incompleteReasons: TechnologyScanReason[];
+  commandGroups: ProjectCommandGroup[];
 }
 
 // Serialize scans across cards. A card that unmounts while queued can skip its native call.

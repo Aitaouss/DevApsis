@@ -8,6 +8,7 @@ export const projectTabs = {
   technologies: "Technologies",
   git: "Git",
   runtime: "Runtime",
+  scripts: "Scripts",
 } as const;
 
 export function projectDetailsPath(id: string) {
@@ -15,7 +16,7 @@ export function projectDetailsPath(id: string) {
 }
 
 export function projectTab(value: string | null) {
-  return value === "technologies" || value === "git" || value === "runtime" ? value : "overview";
+  return value === "technologies" || value === "git" || value === "runtime" || value === "scripts" ? value : "overview";
 }
 
 export function projectDetailsState(id: string, query: {

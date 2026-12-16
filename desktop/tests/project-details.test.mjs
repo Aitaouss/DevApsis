@@ -29,6 +29,7 @@ test("project names navigate by stable ID and the Projects route is a determinis
     assert.equal(router.state.location.pathname, PROJECTS_PATH);
     assert.equal(projectTab("unsupported"), "overview");
     assert.equal(projectTab("runtime"), "runtime");
+    assert.equal(projectTab("scripts"), "scripts");
   } finally {
     router.dispose();
   }

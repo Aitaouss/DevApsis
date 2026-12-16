@@ -66,7 +66,7 @@ const languageDotStyles = new Map([
   ["Dart", languageDots.sky],
 ]);
 
-const scanReasonLabels: Record<TechnologyScanReason, string> = {
+export const scanReasonLabels: Record<TechnologyScanReason, string> = {
   depthLimit: "Some folders were deeper than eight levels.",
   directoryLimit: "The scan reached its 256-directory limit.",
   entryLimit: "The scan reached its 8,000-entry limit.",
@@ -75,6 +75,8 @@ const scanReasonLabels: Record<TechnologyScanReason, string> = {
   manifestBudgetLimit: "The scan reached its manifest read budget.",
   manifestTooLarge: "Some manifests exceeded 128 KiB.",
   malformedManifest: "Some manifests could not be parsed.",
+  malformedScripts: "Some script declarations were invalid.",
+  scriptLimit: "Some scripts exceeded the preview size or command count limit.",
 };
 
 const availabilityStyles = {

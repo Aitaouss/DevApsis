@@ -1,4 +1,4 @@
-use super::{Confidence, IncompleteReason};
+use super::{Confidence, DeclaredScript, IncompleteReason, ProjectCommandGroup, SuggestedCommand};
 use quick_xml::{Reader, events::Event};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -6,6 +6,7 @@ use std::{
     fs::File,
     io::Read,
     os::fd::{FromRawFd, RawFd},
+    path::Path,
 };
 
 pub(super) type Findings = BTreeMap<&'static str, Confidence>;
@@ -18,6 +19,9 @@ const READ_LIMIT: usize = 96;
 pub(super) struct Stack {
     pub frameworks: Findings,
     pub managers: Findings,
+    package: Option<String>,
+    scripts: Vec<DeclaredScript>,
+    command_sources: BTreeSet<&'static str>,
 }
 
 fn merge(findings: &mut Findings, name: &'static str, confidence: Confidence) {
@@ -52,6 +56,120 @@ impl Stack {
         }
         for (name, confidence) in directory.frameworks {
             merge(&mut self.frameworks, name, confidence);
+        }
+    }
+
+    pub fn node_managers(&self) -> Vec<&'static str> {
+        ["npm", "pnpm", "Yarn", "Bun"]
+            .into_iter()
+            .filter(|name| self.managers.get(name) == Some(&Confidence::Confirmed))
+            .collect()
+    }
+
+    pub fn take_commands(
+        &mut self,
+        path: &Path,
+        node_managers: &[&'static str],
+        remaining: &mut usize,
+        reasons: &mut BTreeSet<IncompleteReason>,
+    ) -> Option<ProjectCommandGroup> {
+        let mut suggestions = Vec::new();
+        for source in &self.command_sources {
+            let (manager, commands): (_, &[_]) = match *source {
+                "Cargo" => ("Cargo", &["cargo build", "cargo test", "cargo check"]),
+                "Python" => {
+                    let manager = ["Poetry", "uv"]
+                        .into_iter()
+                        .filter(|manager| {
+                            self.managers.get(manager) == Some(&Confidence::Confirmed)
+                        })
+                        .collect::<Vec<_>>();
+                    let manager = match manager.as_slice() {
+                        [only] => *only,
+                        [] if self.managers.contains_key("pip") => "pip",
+                        [] => "Unknown",
+                        _ => "Conflicting (Poetry, uv)",
+                    };
+                    (manager, &["python -m unittest discover"])
+                }
+                "Go modules" => ("Go modules", &["go build ./...", "go test ./..."]),
+                "Composer" => ("Composer", &["composer validate"]),
+                "Maven" => ("Maven", &["mvn test", "mvn package"]),
+                "Gradle" => ("Gradle", &["gradle tasks", "gradle test"]),
+                _ => continue,
+            };
+            suggestions.extend(
+                commands
+                    .iter()
+                    .map(|command| SuggestedCommand { manager, command }),
+            );
+        }
+        let mut scripts = std::mem::take(&mut self.scripts);
+        if scripts.len() + suggestions.len() > *remaining {
+            reasons.insert(IncompleteReason::ScriptLimit);
+            scripts.truncate(*remaining);
+            suggestions.truncate(*remaining - scripts.len());
+        }
+        *remaining -= scripts.len() + suggestions.len();
+        if scripts.is_empty() && suggestions.is_empty() {
+            return None;
+        }
+        Some(ProjectCommandGroup {
+            directory: path
+                .strip_prefix(".")
+                .unwrap_or(path)
+                .to_str()
+                .filter(|path| !path.is_empty())
+                .unwrap_or(".")
+                .to_owned(),
+            package: self.package.take(),
+            node_managers: node_managers.to_vec(),
+            scripts,
+            suggestions,
+        })
+    }
+
+    fn package_scripts(
+        &mut self,
+        manifest: &serde_json::Map<String, serde_json::Value>,
+        reasons: &mut BTreeSet<IncompleteReason>,
+    ) {
+        fn safe_text(text: &str) -> bool {
+            !text.trim().is_empty()
+                && !text.chars().any(|c| {
+                    (c.is_control() && !matches!(c, '\r' | '\n' | '\t'))
+                        || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+                })
+        }
+        self.package = manifest
+            .get("name")
+            .and_then(serde_json::Value::as_str)
+            .filter(|name| name.len() <= 256 && safe_text(name))
+            .map(str::to_owned);
+        let Some(scripts) = manifest.get("scripts") else {
+            return;
+        };
+        let Some(scripts) = scripts.as_object() else {
+            reasons.insert(IncompleteReason::MalformedScripts);
+            return;
+        };
+        for (name, command) in scripts {
+            let Some(command) = command.as_str().filter(|command| safe_text(command)) else {
+                reasons.insert(IncompleteReason::MalformedScripts);
+                continue;
+            };
+            if !safe_text(name) {
+                reasons.insert(IncompleteReason::MalformedScripts);
+                continue;
+            }
+            if name.len() > 256 || command.len() > 2048 || self.scripts.len() == 256 {
+                reasons.insert(IncompleteReason::ScriptLimit);
+                continue;
+            }
+            self.scripts.push(DeclaredScript {
+                name: name.clone(),
+                command: command.to_owned(),
+            });
         }
     }
 
@@ -99,7 +217,12 @@ impl Stack {
         }
     }
 
-    fn json(&mut self, file: &str, text: &str) -> Option<()> {
+    fn json(
+        &mut self,
+        file: &str,
+        text: &str,
+        reasons: &mut BTreeSet<IncompleteReason>,
+    ) -> Option<()> {
         let manifest: serde_json::Value = serde_json::from_str(text).ok()?;
         let manifest = manifest.as_object()?;
         let sections: &[&str] = if file == "composer.json" {
@@ -134,6 +257,7 @@ impl Stack {
             }
         }
         if file == "package.json" {
+            self.package_scripts(manifest, reasons);
             if let Some((manager, version)) = manifest
                 .get("packageManager")
                 .and_then(|value| value.as_str())
@@ -152,7 +276,10 @@ impl Stack {
     fn toml(&mut self, file: &str, text: &str) -> Option<()> {
         let manifest: toml::Table = toml::from_str(text).ok()?;
         if file == "Cargo.toml" {
-            if manifest.contains_key("package") || manifest.contains_key("workspace") {
+            if manifest.get("package").is_some_and(toml::Value::is_table)
+                || manifest.get("workspace").is_some_and(toml::Value::is_table)
+            {
+                self.command_sources.insert("Cargo");
                 merge(&mut self.managers, "Cargo", Confidence::Confirmed);
             }
             for scope in [
@@ -389,6 +516,12 @@ impl ManifestBudget {
         reasons: &mut BTreeSet<IncompleteReason>,
     ) {
         use Confidence::{Confirmed, Possible};
+        if name == "go.mod" {
+            stack.command_sources.insert("Go modules");
+        }
+        if matches!(name, "build.gradle" | "build.gradle.kts") {
+            stack.command_sources.insert("Gradle");
+        }
         let lock = match name {
             "package-lock.json" | "npm-shrinkwrap.json" => Some("npm"),
             "pnpm-lock.yaml" => Some("pnpm"),
@@ -443,7 +576,7 @@ impl ManifestBudget {
             }
         };
         let valid = match name {
-            "package.json" | "composer.json" => stack.json(name, &text),
+            "package.json" | "composer.json" => stack.json(name, &text, reasons),
             "Cargo.toml" | "pyproject.toml" => stack.toml(name, &text),
             "requirements.txt" => {
                 merge(&mut stack.managers, "pip", Possible);
@@ -466,6 +599,20 @@ impl ManifestBudget {
             }
             _ => unreachable!("manifest allowlist already checked"),
         };
+        if valid.is_some() {
+            match name {
+                "pyproject.toml" | "requirements.txt" => {
+                    stack.command_sources.insert("Python");
+                }
+                "composer.json" => {
+                    stack.command_sources.insert("Composer");
+                }
+                "pom.xml" => {
+                    stack.command_sources.insert("Maven");
+                }
+                _ => {}
+            }
+        }
         if valid.is_none() {
             reasons.insert(IncompleteReason::MalformedManifest);
         }

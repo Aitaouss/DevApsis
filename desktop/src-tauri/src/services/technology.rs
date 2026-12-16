@@ -26,6 +26,30 @@ enum IncompleteReason {
     ManifestBudgetLimit,
     ManifestTooLarge,
     MalformedManifest,
+    MalformedScripts,
+    ScriptLimit,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProjectCommandGroup {
+    directory: String,
+    package: Option<String>,
+    node_managers: Vec<&'static str>,
+    scripts: Vec<DeclaredScript>,
+    suggestions: Vec<SuggestedCommand>,
+}
+
+#[derive(Serialize)]
+struct DeclaredScript {
+    name: String,
+    command: String,
+}
+
+#[derive(Serialize)]
+struct SuggestedCommand {
+    manager: &'static str,
+    command: &'static str,
 }
 
 #[derive(Default, Serialize)]
@@ -34,6 +58,7 @@ pub struct Detection {
     technologies: Vec<Technology>,
     frameworks: Vec<Technology>,
     package_managers: Vec<Technology>,
+    command_groups: Vec<ProjectCommandGroup>,
     unavailable: bool,
     incomplete_reasons: Vec<IncompleteReason>,
 }
@@ -146,11 +171,13 @@ mod native {
         evidence: Findings,
         stack: Stack,
         manifest_budget: ManifestBudget,
+        command_groups: Vec<ProjectCommandGroup>,
+        remaining_commands: usize,
         incomplete_reasons: BTreeSet<IncompleteReason>,
     }
 
     impl Scanner {
-        fn scan_dir(&mut self, fd: OwnedFd, depth: usize) {
+        fn scan_dir(&mut self, fd: OwnedFd, depth: usize, path: &Path, inherited: &[&'static str]) {
             use IncompleteReason::*;
 
             let raw = fd.as_raw_fd();
@@ -215,6 +242,20 @@ mod native {
                 }
             }
 
+            let local_managers = directory_stack.node_managers();
+            let node_managers = if local_managers.is_empty() {
+                inherited
+            } else {
+                &local_managers
+            };
+            if let Some(group) = directory_stack.take_commands(
+                path,
+                node_managers,
+                &mut self.remaining_commands,
+                &mut self.incomplete_reasons,
+            ) {
+                self.command_groups.push(group);
+            }
             self.stack.add_directory(directory_stack);
 
             // Gather local manifest and file evidence before spending the budget on children.
@@ -234,7 +275,7 @@ mod native {
                 }
                 self.directories += 1;
                 match open_dir(raw, OsStr::new(&child)) {
-                    Ok(child) => self.scan_dir(child, depth + 1),
+                    Ok(fd) => self.scan_dir(fd, depth + 1, &path.join(child), node_managers),
                     Err(_) => {
                         self.incomplete_reasons.insert(UnreadableEntries);
                     }
@@ -257,13 +298,16 @@ mod native {
             evidence: BTreeMap::new(),
             stack: Stack::default(),
             manifest_budget: ManifestBudget::default(),
+            command_groups: Vec::new(),
+            remaining_commands: 256,
             incomplete_reasons: BTreeSet::new(),
         };
-        scanner.scan_dir(directory, 0);
+        scanner.scan_dir(directory, 0, Path::new("."), &[]);
         Detection {
             technologies: technologies(scanner.evidence),
             frameworks: technologies(scanner.stack.frameworks),
             package_managers: technologies(scanner.stack.managers),
+            command_groups: scanner.command_groups,
             unavailable: false,
             incomplete_reasons: scanner.incomplete_reasons.into_iter().collect(),
         }
@@ -333,6 +377,119 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn discovers_nested_scripts_and_reports_local_manager_conflicts() {
+        let root = Fixture::new();
+        root.file("pnpm-lock.yaml", b"");
+        root.file("packages/web/package.json", br#"{"name":"web","scripts":{"build":"vite build","odd":"<script>$(touch never)</script>","invalid":1}}"#);
+        root.file(
+            "packages/api/package.json",
+            br#"{"packageManager":"yarn@4.0.0","scripts":{"test":"node --test"}}"#,
+        );
+        root.file("packages/api/package-lock.json", b"");
+        let result = detect(&root.0);
+        assert!(
+            result
+                .incomplete_reasons
+                .contains(&IncompleteReason::MalformedScripts)
+        );
+        let web = result
+            .command_groups
+            .iter()
+            .find(|group| group.directory == "packages/web")
+            .unwrap();
+        assert_eq!(web.package.as_deref(), Some("web"));
+        assert_eq!(web.node_managers, ["pnpm"]);
+        assert_eq!(web.scripts.len(), 2);
+        assert_eq!(web.scripts[1].command, "<script>$(touch never)</script>");
+        assert!(!root.0.join("never").exists());
+        let api = result
+            .command_groups
+            .iter()
+            .find(|group| group.directory == "packages/api")
+            .unwrap();
+        assert_eq!(api.node_managers, ["npm", "Yarn"]);
+    }
+
+    #[test]
+    fn suggests_only_from_local_evidence_and_reports_unusable_manifests() {
+        let root = Fixture::new();
+        root.file("rust/Cargo.toml", b"[workspace]");
+        root.file("python/pyproject.toml", b"[project]");
+        root.file("go/go.mod", b"module example.test/project");
+        root.file("php/composer.json", b"{}");
+        root.file(
+            "java/pom.xml",
+            b"<project><modelVersion>4.0.0</modelVersion><groupId>example</groupId><artifactId>fixture</artifactId><version>1</version></project>",
+        );
+        root.file("gradle/build.gradle", b"sample");
+        root.file("bad/package.json", b"{");
+        root.file("large/package.json", &vec![b' '; 129 * 1024]);
+        root.file(
+            "excluded/node_modules/pkg/package.json",
+            br#"{"scripts":{"ignore":"true"}}"#,
+        );
+        fs::create_dir(root.0.join("linked")).unwrap();
+        symlink(
+            root.0.join("php/composer.json"),
+            root.0.join("linked/package.json"),
+        )
+        .unwrap();
+        symlink(root.0.join("go"), root.0.join("linked-dir")).unwrap();
+        let result = detect(&root.0);
+        assert!(
+            result
+                .incomplete_reasons
+                .contains(&IncompleteReason::MalformedManifest)
+        );
+        assert!(
+            result
+                .incomplete_reasons
+                .contains(&IncompleteReason::ManifestTooLarge)
+        );
+        let commands: Vec<_> = result
+            .command_groups
+            .iter()
+            .flat_map(|group| group.suggestions.iter().map(|item| item.command))
+            .collect();
+        for expected in [
+            "cargo check",
+            "python -m unittest discover",
+            "go test ./...",
+            "composer validate",
+            "mvn test",
+            "gradle test",
+        ] {
+            assert!(commands.contains(&expected), "missing {expected}");
+        }
+        assert!(
+            result
+                .command_groups
+                .iter()
+                .all(|group| group.scripts.is_empty())
+        );
+        assert_eq!(result.command_groups.len(), 6);
+    }
+
+    #[test]
+    fn caps_command_count_and_preview_size() {
+        let root = Fixture::new();
+        let mut scripts = serde_json::Map::new();
+        for index in 0..260 {
+            scripts.insert(format!("example-{index}"), "echo example".into());
+        }
+        scripts.insert("oversized".into(), "a".repeat(2049).into());
+        let manifest = serde_json::json!({ "scripts": scripts }).to_string();
+        root.file("package.json", manifest.as_bytes());
+        let result = detect(&root.0);
+        assert_eq!(result.command_groups[0].scripts.len(), 256);
+        assert!(
+            result
+                .incomplete_reasons
+                .contains(&IncompleteReason::ScriptLimit)
+        );
     }
 
     #[test]
