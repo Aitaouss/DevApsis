@@ -1,6 +1,9 @@
+#[path = "project_profiles.rs"]
+pub mod profiles;
+
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::HashSet,
+    collections::{BTreeMap, HashSet},
     fs::{self, File, OpenOptions},
     io::{self, Write},
     path::{Path, PathBuf},
@@ -44,6 +47,8 @@ struct Registry {
     version: u32,
     next_id: u64,
     projects: Vec<Project>,
+    #[serde(default)]
+    run_profiles: BTreeMap<String, profiles::ProfileSet>,
 }
 
 fn availability(path: &Path) -> Availability {
@@ -113,18 +118,20 @@ impl Registry {
             Ok(bytes) => bytes,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 return Ok(Self {
-                    version: 1,
+                    version: 2,
                     next_id: 1,
                     projects: Vec::new(),
+                    run_profiles: BTreeMap::new(),
                 });
             }
             Err(_) => return Err("The project registry could not be read.".into()),
         };
         let invalid = "The project registry is invalid or uses an unsupported version. Existing data was preserved.";
-        let registry: Self = serde_json::from_slice(&bytes).map_err(|_| invalid)?;
+        let mut registry: Self = serde_json::from_slice(&bytes).map_err(|_| invalid)?;
         let mut ids = HashSet::new();
         let mut paths = HashSet::new();
-        if registry.version != 1
+        if !matches!(registry.version, 1 | 2)
+            || (registry.version == 1 && !registry.run_profiles.is_empty())
             || registry.next_id == 0
             || registry.projects.iter().any(|project| {
                 !matches!(project.id.parse::<u64>(), Ok(id) if id > 0 && id < registry.next_id)
@@ -137,6 +144,14 @@ impl Registry {
         {
             return Err(invalid.into());
         }
+        if registry
+            .run_profiles
+            .iter()
+            .any(|(id, profiles)| !ids.contains(id) || !profiles.is_valid())
+        {
+            return Err(invalid.into());
+        }
+        registry.version = 2;
         Ok(registry)
     }
 
@@ -341,6 +356,7 @@ pub fn remove(file: &Path, id: &str) -> Result<(), String> {
         .position(|project| project.id == id)
         .ok_or("The project registration could not be found.")?;
     registry.projects.remove(index);
+    registry.run_profiles.remove(id);
     registry.save(file)
 }
 
@@ -388,6 +404,165 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.root);
         }
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    fn run_config(directory: &str, name: &str, args: Vec<String>) -> profiles::ProfileConfig {
+        serde_json::from_value(serde_json::json!({
+            "name": name, "executable": "node", "args": args, "directory": directory,
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    fn profiles_migrate_persist_edit_duplicate_and_remove() {
+        let fixture = Fixture::new();
+        let project = fixture.register();
+        let mut old: serde_json::Value =
+            serde_json::from_slice(&fs::read(&fixture.registry).unwrap()).unwrap();
+        old["version"] = 1.into();
+        old.as_object_mut().unwrap().remove("runProfiles");
+        fs::write(&fixture.registry, serde_json::to_vec(&old).unwrap()).unwrap();
+        assert!(
+            profiles::list(&fixture.registry, &project)
+                .unwrap()
+                .is_empty()
+        );
+        let args = vec!["two words".into(), "".into(), "$(touch never)".into()];
+        profiles::save(
+            &fixture.registry,
+            &project,
+            None,
+            run_config(".", "First", args.clone()),
+        )
+        .unwrap();
+        profiles::save(
+            &fixture.registry,
+            &project,
+            Some("1"),
+            run_config(".", "Edited", args.clone()),
+        )
+        .unwrap();
+        profiles::save(
+            &fixture.registry,
+            &project,
+            None,
+            run_config(".", "Edited (copy)", args.clone()),
+        )
+        .unwrap();
+        let stored =
+            serde_json::to_value(profiles::list(&fixture.registry, &project).unwrap()).unwrap();
+        assert_eq!(stored[0]["id"], "1");
+        assert_eq!(stored[0]["config"]["name"], "Edited");
+        assert_eq!(stored[0]["config"]["args"], serde_json::json!(args));
+        assert_eq!(stored[1]["id"], "2");
+        assert!(!fixture.folder.join("never").exists());
+        profiles::remove(&fixture.registry, &project, "1").unwrap();
+        assert_eq!(
+            profiles::list(&fixture.registry, &project).unwrap().len(),
+            1
+        );
+    }
+
+    #[test]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    fn profiles_enforce_boundaries_and_retain_missing_directories_until_confirmed_removal() {
+        use std::os::unix::fs::symlink;
+        let fixture = Fixture::new();
+        let project = fixture.register();
+        let child = fixture.folder.join("child");
+        fs::create_dir(&child).unwrap();
+        symlink(&child, fixture.folder.join("link")).unwrap();
+        for path in ["../", "/tmp", "child/../../tmp", "link", "missing"] {
+            assert!(
+                profiles::save(
+                    &fixture.registry,
+                    &project,
+                    None,
+                    run_config(path, "Invalid", vec![])
+                )
+                .is_err(),
+                "{path}"
+            );
+        }
+        assert!(
+            profiles::save(
+                &fixture.registry,
+                "999",
+                None,
+                run_config(".", "Unauthorized", vec![])
+            )
+            .is_err()
+        );
+        profiles::save(
+            &fixture.registry,
+            &project,
+            None,
+            run_config("child", "Saved", vec![]),
+        )
+        .unwrap();
+        fs::rename(&child, fixture.folder.join("moved")).unwrap();
+        let stored =
+            serde_json::to_value(profiles::list(&fixture.registry, &project).unwrap()).unwrap();
+        assert_eq!(stored[0]["status"], "missing");
+        assert!(
+            profiles::save(
+                &fixture.registry,
+                &project,
+                Some("1"),
+                run_config("child", "Invalid edit", vec![])
+            )
+            .is_err()
+        );
+        remove(&fixture.registry, &project).unwrap();
+        assert!(profiles::list(&fixture.registry, &project).is_err());
+        assert!(
+            Registry::load(&fixture.registry)
+                .unwrap()
+                .run_profiles
+                .is_empty()
+        );
+        assert!(fixture.folder.join("moved").exists());
+        let new_project = fixture.register();
+        assert!(
+            profiles::list(&fixture.registry, &new_project)
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    fn profiles_enforce_field_and_count_limits() {
+        let fixture = Fixture::new();
+        let project = fixture.register();
+        for config in [
+            run_config(".", &"a".repeat(121), vec![]),
+            run_config(".", "Too many", vec![String::new(); 65]),
+            run_config(".", "Too long", vec!["a".repeat(1025)]),
+            run_config(".", "Control", vec!["a\0".into()]),
+        ] {
+            assert!(profiles::save(&fixture.registry, &project, None, config).is_err());
+        }
+        for _ in 0..32 {
+            profiles::save(
+                &fixture.registry,
+                &project,
+                None,
+                run_config(".", "Valid", vec![]),
+            )
+            .unwrap();
+        }
+        assert!(
+            profiles::save(
+                &fixture.registry,
+                &project,
+                None,
+                run_config(".", "Excess", vec![])
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -496,7 +671,7 @@ mod tests {
         fs::create_dir_all(fixture.registry.parent().unwrap()).unwrap();
         for bytes in [
             b"partial JSON".as_slice(),
-            br#"{"version":2,"nextId":1,"projects":[]}"#.as_slice(),
+            br#"{"version":3,"nextId":1,"projects":[]}"#.as_slice(),
         ] {
             fs::write(&fixture.registry, bytes).unwrap();
             assert!(list(&fixture.registry).is_err());

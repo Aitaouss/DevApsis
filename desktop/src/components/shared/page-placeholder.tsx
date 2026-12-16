@@ -12,7 +12,7 @@ export function PagePlaceholder({ title, description }: PagePlaceholderProps) {
         <p className="mt-1 text-sm text-muted-foreground">{description}</p>
       </div>
 
-      <div className="flex min-h-64 items-center justify-center rounded-lg border border-dashed">
+      <div className="flex min-h-64 items-center justify-center rounded-panel border border-dashed">
         <p className="text-sm text-muted-foreground">
           This module is not implemented yet.
         </p>

@@ -83,7 +83,7 @@ export function ProjectRuntime({ project }: { project: ProjectEntry }) {
             : !processes ? <p role="status" className="text-sm text-muted-foreground">Process inspection unavailable.</p>
             : processes.length === 0 ? <p className="text-sm text-muted-foreground">No associated processes were verified.</p> : null}
           {Boolean(processes?.length) && (
-            <div className="max-h-80 overflow-auto">
+            <div className="max-h-80 overflow-auto rounded-table">
               <table className="w-full text-left text-xs">
                 <thead className="text-muted-foreground">
                   <tr>

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
+import { DialogPopup } from "@/components/ui/dialog";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -79,7 +80,7 @@ export function useProjectEditor(onRemoved?: () => void) {
     }}>
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50" />
-        <Dialog.Popup className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg border bg-popover p-4 text-popover-foreground shadow-lg">
+        <DialogPopup className="max-w-md">
           {editor && (
             <form className="grid gap-3" onSubmit={(event) => {
               event.preventDefault();
@@ -88,7 +89,7 @@ export function useProjectEditor(onRemoved?: () => void) {
               <Dialog.Title className="text-base font-semibold">{title}</Dialog.Title>
               <Dialog.Description className="break-all text-sm text-muted-foreground">
                 {editor.action === "remove"
-                  ? `Remove “${editor.project.name}” from this list? Its files will stay on disk.`
+                  ? `Remove “${editor.project.name}” and its saved run profiles? Project files will stay on disk.`
                   : editor.action === "add" ? editor.path : editor.project.path}
               </Dialog.Description>
               {editor.action !== "remove" && (
@@ -110,7 +111,7 @@ export function useProjectEditor(onRemoved?: () => void) {
               </div>
             </form>
           )}
-        </Dialog.Popup>
+        </DialogPopup>
       </Dialog.Portal>
     </Dialog.Root>
   );

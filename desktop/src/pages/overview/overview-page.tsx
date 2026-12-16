@@ -44,7 +44,7 @@ export function OverviewPage() {
             <Link
               key={to}
               to={to}
-              className="group flex min-w-0 items-center gap-3 rounded-lg border bg-card p-3 hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              className="group flex min-w-0 items-center gap-3 rounded-card border bg-card p-3 hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               <Icon aria-hidden="true" className="size-4 shrink-0 text-primary" />
               <div className="min-w-0 flex-1">

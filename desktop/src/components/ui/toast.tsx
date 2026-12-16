@@ -41,7 +41,7 @@ function ToastViewport() {
     <Toast.Portal>
       <Toast.Viewport
         aria-label="Notifications"
-        className="pointer-events-none fixed right-3 bottom-11 z-[100] grid w-[min(20rem,calc(100vw-1.5rem))] gap-2 rounded-md focus-visible:outline-2 focus-visible:outline-ring"
+        className="pointer-events-none fixed right-3 bottom-11 z-[100] grid w-[min(20rem,calc(100vw-1.5rem))] gap-2 rounded-toast focus-visible:outline-2 focus-visible:outline-ring"
       >
         {toasts.map((toast) => {
           const { Icon, className } =
@@ -50,7 +50,7 @@ function ToastViewport() {
             <Toast.Root
               key={toast.id}
               toast={toast}
-              className="pointer-events-auto rounded-md border border-border bg-popover text-popover-foreground shadow-md data-[limited]:hidden data-[ending-style]:hidden"
+              className="pointer-events-auto rounded-toast border border-border bg-popover text-popover-foreground shadow-md data-[limited]:hidden data-[ending-style]:hidden"
             >
               <Toast.Content className="grid grid-cols-[1rem_minmax(0,1fr)_1.5rem] items-center gap-x-2.5 px-3 py-2">
                 <Icon aria-hidden="true" className={`size-4 ${className}`} />

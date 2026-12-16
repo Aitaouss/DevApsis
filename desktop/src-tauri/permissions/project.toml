@@ -12,4 +12,7 @@ commands.allow = [
   "inspect_project_git",
   "inspect_project_runtime",
   "register_discovered_projects",
+  "list_run_profiles",
+  "save_run_profile",
+  "remove_run_profile",
 ]

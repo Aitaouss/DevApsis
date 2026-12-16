@@ -75,8 +75,8 @@ impl Stack {
     ) -> Option<ProjectCommandGroup> {
         let mut suggestions = Vec::new();
         for source in &self.command_sources {
-            let (manager, commands): (_, &[_]) = match *source {
-                "Cargo" => ("Cargo", &["cargo build", "cargo test", "cargo check"]),
+            let (manager, executable, commands): (_, _, &[&[&str]]) = match *source {
+                "Cargo" => ("Cargo", "cargo", &[&["build"], &["test"], &["check"]]),
                 "Python" => {
                     let manager = ["Poetry", "uv"]
                         .into_iter()
@@ -90,19 +90,24 @@ impl Stack {
                         [] => "Unknown",
                         _ => "Conflicting (Poetry, uv)",
                     };
-                    (manager, &["python -m unittest discover"])
+                    (manager, "python", &[&["-m", "unittest", "discover"]])
                 }
-                "Go modules" => ("Go modules", &["go build ./...", "go test ./..."]),
-                "Composer" => ("Composer", &["composer validate"]),
-                "Maven" => ("Maven", &["mvn test", "mvn package"]),
-                "Gradle" => ("Gradle", &["gradle tasks", "gradle test"]),
+                "Go modules" => (
+                    "Go modules",
+                    "go",
+                    &[&["build", "./..."], &["test", "./..."]],
+                ),
+                "Composer" => ("Composer", "composer", &[&["validate"]]),
+                "Maven" => ("Maven", "mvn", &[&["test"], &["package"]]),
+                "Gradle" => ("Gradle", "gradle", &[&["tasks"], &["test"]]),
                 _ => continue,
             };
-            suggestions.extend(
-                commands
-                    .iter()
-                    .map(|command| SuggestedCommand { manager, command }),
-            );
+            suggestions.extend(commands.iter().map(|&args| SuggestedCommand {
+                manager,
+                executable,
+                args,
+                command: format!("{executable} {}", args.join(" ")),
+            }));
         }
         let mut scripts = std::mem::take(&mut self.scripts);
         if scripts.len() + suggestions.len() > *remaining {

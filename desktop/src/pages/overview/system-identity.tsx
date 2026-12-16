@@ -28,7 +28,7 @@ export function SystemIdentity({ cpu }: { cpu: CpuInfo | undefined }) {
   ];
 
   return (
-    <Card size="sm" className="min-w-0 rounded-lg">
+    <Card size="sm" className="min-w-0">
       <CardHeader>
         <h2 className="flex items-center gap-2 text-sm font-semibold">
           <Monitor aria-hidden="true" className="size-4 text-primary" />

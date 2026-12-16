@@ -126,7 +126,7 @@ export function ProcessesPage() {
             Process discovery is unavailable on this platform.
           </p>}
           {!unsupported && (isLoadingError || refreshFailed) && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-panel border px-3 py-2">
               <p role="status" className="text-sm text-destructive">
                 {refreshFailed ? "Process refresh failed. Showing the last successful snapshot." : "Failed to retrieve local processes."}
               </p>
@@ -163,7 +163,7 @@ export function ProcessesPage() {
 
           {data && (
             <>
-              <div className="overflow-x-auto rounded-lg border">
+              <div className="overflow-x-auto rounded-table border">
                 <table className="w-full min-w-[460px] table-fixed text-sm" aria-label="Local process snapshot">
                   <thead className="border-b bg-muted/40 text-muted-foreground">
                     <tr>
@@ -191,7 +191,7 @@ export function ProcessesPage() {
                           <tr className="hover:bg-muted/40">
                             <td className="px-2 py-2">
                               <button type="button" aria-expanded={isExpanded} title={name}
-                                className="flex w-full min-w-0 cursor-pointer items-center gap-1.5 rounded text-left font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                className="flex w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-control text-left font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                                 onClick={() => setExpanded(isExpanded ? null : key)}>
                                 <ChevronRight aria-hidden="true" className={`size-3 shrink-0 text-muted-foreground ${isExpanded ? "rotate-90" : ""}`} />
                                 <span className="truncate">{name}</span>

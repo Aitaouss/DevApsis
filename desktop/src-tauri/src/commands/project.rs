@@ -210,3 +210,39 @@ pub async fn inspect_project_runtime(
     })
     .await
 }
+
+#[tauri::command]
+pub async fn list_run_profiles(
+    window: WebviewWindow,
+    project_id: String,
+) -> Result<Vec<project::profiles::ProfileEntry>, String> {
+    run(window, move |_, file| {
+        project::profiles::list(file, &project_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn save_run_profile(
+    window: WebviewWindow,
+    project_id: String,
+    id: Option<String>,
+    config: project::profiles::ProfileConfig,
+) -> Result<(), String> {
+    run(window, move |_, file| {
+        project::profiles::save(file, &project_id, id.as_deref(), config)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn remove_run_profile(
+    window: WebviewWindow,
+    project_id: String,
+    id: String,
+) -> Result<(), String> {
+    run(window, move |_, file| {
+        project::profiles::remove(file, &project_id, &id)
+    })
+    .await
+}

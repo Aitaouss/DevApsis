@@ -39,7 +39,7 @@ export function UtilizationCard({
   const label = `${metric} utilization`;
 
   return (
-    <Card size="sm" className="min-w-0 gap-2.5 rounded-lg">
+    <Card size="sm" className="min-w-0 gap-2.5">
       <CardHeader className="flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-sm font-semibold">
           <Icon aria-hidden="true" className="size-4 text-primary" />
@@ -50,7 +50,7 @@ export function UtilizationCard({
 
       <CardContent className="space-y-2.5">
         {(loadingFailed || refreshFailed) && (
-          <div className="flex items-center justify-between gap-2 rounded-md border border-destructive/35 px-2 py-1.5">
+          <div className="flex items-center justify-between gap-2 rounded-panel border border-destructive/35 px-2 py-1.5">
             <p role="status" className="text-xs text-destructive">
               {refreshFailed ? "Refresh failed. Showing the last successful readings." : `Failed to retrieve ${title.toLowerCase()} readings.`}
             </p>

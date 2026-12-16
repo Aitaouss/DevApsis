@@ -63,7 +63,7 @@ function DiskVolume({ disk }: { disk: DiskInfo }) {
             <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-open:rotate-180" />
           </div>
         </summary>
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-md bg-muted/40 px-3 py-2 mb-2 text-xs">
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-panel bg-muted/40 px-3 py-2 mb-2 text-xs">
           <div className="min-w-0">
             <dt className="text-muted-foreground">Filesystem</dt>
             <dd className="font-mono font-medium wrap-anywhere">{disk.fileSystem ?? "Unavailable"}</dd>
@@ -102,7 +102,7 @@ export function DiskCard({ now }: { now: number }) {
   const remainingCount = volumes.length - visibleVolumeCount;
 
   return (
-    <Card size="sm" className="min-w-0 gap-2 rounded-lg">
+    <Card size="sm" className="min-w-0 gap-2">
       <CardHeader className="gap-1.5">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
@@ -160,8 +160,8 @@ export function DiskCard({ now }: { now: number }) {
             )}
 
             {remainingCount > 0 && (
-              <details className="group rounded-lg border">
-                <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+              <details className="group rounded-panel border">
+                <summary className="flex cursor-pointer list-none items-center gap-2 rounded-panel px-3 py-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-details-marker]:hidden">
                   <ChevronDown aria-hidden="true" className="size-4 group-open:rotate-180" />
                   {remainingCount} additional {remainingCount === 1 ? "volume" : "volumes"}
                 </summary>

@@ -235,7 +235,7 @@ export function ProjectRow({
         {expanded && (
           <section
             aria-labelledby={`${detailsId}-title`}
-            className="grid gap-3 rounded-md bg-background/40 p-3"
+            className="grid gap-3 rounded-panel bg-background/40 p-3"
           >
             <h3 id={`${detailsId}-title`} className="text-sm font-medium">
               Technology details
@@ -258,7 +258,7 @@ export function LanguageBadges({ technologies }: {
         <Badge
           key={name}
           variant="secondary"
-          className="opacity-80 h-6 rounded-md bg-secondary px-2 py-0.5 text-xs font-normal text-secondary-foreground"
+          className="opacity-80 h-6 bg-secondary px-2 py-0.5 text-xs font-normal text-secondary-foreground"
         >
           <span
             aria-hidden="true"

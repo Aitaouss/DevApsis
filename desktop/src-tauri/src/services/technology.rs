@@ -49,7 +49,9 @@ struct DeclaredScript {
 #[derive(Serialize)]
 struct SuggestedCommand {
     manager: &'static str,
-    command: &'static str,
+    command: String,
+    executable: &'static str,
+    args: &'static [&'static str],
 }
 
 #[derive(Default, Serialize)]
@@ -452,7 +454,7 @@ mod tests {
         let commands: Vec<_> = result
             .command_groups
             .iter()
-            .flat_map(|group| group.suggestions.iter().map(|item| item.command))
+            .flat_map(|group| group.suggestions.iter().map(|item| item.command.as_str()))
             .collect();
         for expected in [
             "cargo check",

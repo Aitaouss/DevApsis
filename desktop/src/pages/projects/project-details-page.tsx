@@ -12,6 +12,7 @@ import type { ProjectEntry } from "@/services/project.service";
 import { errorMessage, useProjectEditor } from "./project-editor";
 import { GitDetails, gitHeadLabel, useProjectGit } from "./project-git";
 import { projectDetailsRegistryQuery } from "./project-queries";
+import { RunProfiles } from "./run-profiles";
 import { ProjectScripts } from "./project-scripts";
 import { ProjectRuntime } from "./project-runtime";
 import { PROJECTS_PATH, projectDetailsState, projectTab, projectTabs } from "./project-route";
@@ -192,6 +193,7 @@ function ProjectDetails({ project, registryError, refreshRegistry }: {
         <Tabs.Panel value="git">{gitCard}</Tabs.Panel>
         <Tabs.Panel value="runtime"><ProjectRuntime project={project} /></Tabs.Panel>
         <Tabs.Panel value="scripts"><ProjectScripts project={project} /></Tabs.Panel>
+        <Tabs.Panel value="profiles"><RunProfiles project={project} /></Tabs.Panel>
       </Tabs.Root>
       {editor.dialog}
     </section>

@@ -25,7 +25,7 @@ export function UtilizationChart({ history, metric, unavailable }: UtilizationCh
   return (
     <>
       {sampleCount === 0 ? (
-        <div className="flex h-32 items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground">
+        <div className="flex h-32 items-center justify-center rounded-panel border border-dashed text-xs text-muted-foreground">
           {isStale ? `No recent ${metric} measurements.` : unavailable ? `${metric} history is unavailable.` : `Collecting ${metric} measurements…`}
         </div>
       ) : (

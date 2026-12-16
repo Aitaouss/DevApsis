@@ -49,7 +49,7 @@ export interface ProjectCommandGroup {
   package: string | null;
   nodeManagers: string[];
   scripts: { name: string; command: string }[];
-  suggestions: { manager: string; command: string }[];
+  suggestions: { manager: string; command: string; executable: string; args: string[] }[];
 }
 
 export interface StackEvidence {

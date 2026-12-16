@@ -87,7 +87,7 @@ The Projects route lists and edits registrations through local IPC using offline
 
 The versioned `projects.json` registry lives in Tauri's per-user app-data directory. Records contain a stable registry-local ID, canonical path, name and registration time in Unix epoch milliseconds. Native mutations serialize through an advisory lock and write a synced temporary file before atomically replacing the registry. An unreadable, invalid or unsupported registry surfaces an error and keeps its existing contents. Missing directories remain registered. Removing a registration edits the registry only.
 
-The main window receives ten project commands through `allow-project-registry`. Tauri's dialog plugin provides the directory picker from Rust. Its dialog and filesystem plugin commands receive no webview permissions.
+The main window receives thirteen project commands through `allow-project-registry`. Tauri's dialog plugin provides the directory picker from Rust. Its dialog and filesystem plugin commands receive no webview permissions.
 
 ### Automatic discovery
 
@@ -142,3 +142,9 @@ One ARM64 release launch with no Vite listener and a network-deny profile reache
 Project Details' Scripts tab shares the per-project technology query, native command, and bounded scan. Both tabs reuse the same response and manual refresh updates both. The scanner reads `package.json` once per visited package and returns string-valued scripts with project-relative working directories. Local lockfiles and valid package manager declarations take precedence over the nearest ancestor's confirmed Node manager evidence. Multiple managers at the same scope are displayed as conflicting. Ancestor evidence does not prove workspace membership.
 
 Recognized Cargo, Python, Go, Composer, Maven, and Gradle project files produce fixed command suggestions separately from manifest declarations. Suggestions do not verify tool installation or test configuration. The first 256 eligible commands in scan order are retained, with each script preview capped at 2,048 UTF-8 bytes and script names at 256 bytes. Oversized entries are skipped and reported as partial results. Existing directory, file, and manifest read budgets still apply.
+
+## Phase 4.2 run profiles
+
+Run profiles are scoped to stable registry IDs and stored in the same versioned, locked, atomically replaced app-data JSON file. Registry version 1 is read without migration writes and upgraded to version 2 on the next successful registry write. Earlier builds that only support version 1 will reject upgraded storage. Profiles retain stable project-local IDs and are capped at 32 per project. An explicit registration removal also removes its profiles in the same transaction. A missing or inaccessible directory leaves profiles intact, with directory status evaluated when listed.
+
+The Run profiles tab offers blank profiles, duplication, and templates sourced from the existing cached inspection. Node templates use package manager evidence and pass the script name as one literal argument. Conflicting or unknown evidence requires a selection. Other suggestions provide fixed executable and argument arrays. The UI previews structured fields and requires review before saving. Configuration does not establish that an executable is installed or trusted.

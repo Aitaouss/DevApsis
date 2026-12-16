@@ -193,9 +193,8 @@ export function ProjectsPage() {
       {query.data && (
         <>
           <div className="flex items-center gap-2">
-            <label className="relative min-w-0 flex-1">
-              <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input className="h-9 pl-9" type="search" aria-label="Search projects"
+            <label className="min-w-0 flex-1">
+              <Input className="h-9" type="search" aria-label="Search projects"
                 placeholder="Search by name or path…" value={search}
                 onChange={(event) => setSearch(event.target.value)} />
             </label>

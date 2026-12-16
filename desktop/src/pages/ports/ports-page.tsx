@@ -1,3 +1,4 @@
+import { NativeSelect } from "@/components/ui/native-select";
 import { ArrowDown, ArrowUp, ChevronsUpDown, RefreshCw } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
@@ -27,7 +28,6 @@ const scopeLabels: Record<BindingScope, string> = {
   unknown: "Unknown",
 };
 
-const selectStyle = "h-8 rounded-lg border border-input bg-background px-2 text-sm text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
 const columns: { label: string; key?: PortSortKey; width: string }[] = [
   { label: "Port", key: "localPort", width: "w-[12%]" },
   { label: "Protocol", width: "w-[14%]" },
@@ -103,7 +103,7 @@ export function PortsPage() {
           )}
 
           {(isLoadingError || refreshFailed) && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-panel border px-3 py-2">
               <p role="status" className="text-sm text-destructive">
                 {refreshFailed ? "Port refresh failed. Showing the last successful snapshot." : "Could not discover local endpoints."}
               </p>
@@ -111,10 +111,10 @@ export function PortsPage() {
             </div>
           )}
 
-          {unsupported && <p role="status" className="rounded-lg border px-3 py-2 text-sm">Port discovery is unavailable on this platform.</p>}
+          {unsupported && <p role="status" className="rounded-panel border px-3 py-2 text-sm">Port discovery is unavailable on this platform.</p>}
 
           {coverage && (
-            <div className="space-y-1 rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+            <div className="space-y-1 rounded-panel border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
               <p><span className="font-medium text-foreground">{coverage.partial ? "Partial visibility." : "Local snapshot."}</span>{" "}
                 {snapshot.totalCount} returned endpoints across {coverage.inspectedProcesses} inspected processes.
                 {coverage.inaccessibleProcesses > 0 && ` Access denied for ${coverage.inaccessibleProcesses} processes.`}
@@ -144,26 +144,26 @@ export function PortsPage() {
                 </label>
                 <label className="space-y-1 text-xs text-muted-foreground">
                   <span className="block">Protocol</span>
-                  <select className={selectStyle} value={protocol}
+                  <NativeSelect value={protocol}
                     onChange={(event) => { setProtocol(event.target.value as ProtocolFilter); setPage(1); }}>
                     <option value="all">All protocols</option>
                     <option value="tcp">TCP listeners</option>
                     <option value="udp">UDP bindings</option>
-                  </select>
+                  </NativeSelect>
                 </label>
                 <label className="space-y-1 text-xs text-muted-foreground">
                   <span className="block">Binding scope</span>
-                  <select className={selectStyle} value={scope}
+                  <NativeSelect value={scope}
                     onChange={(event) => { setScope(event.target.value as ScopeFilter); setPage(1); }}>
                     <option value="all">All scopes</option>
                     {Object.entries(scopeLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-                  </select>
+                  </NativeSelect>
                 </label>
               </div>
 
               <p className="text-xs text-muted-foreground">Non-loopback includes wildcard and specific-address bindings. Reachability depends on network and firewall settings.</p>
 
-              <div className="overflow-x-auto rounded-lg border">
+              <div className="overflow-x-auto rounded-table border">
                 <table aria-label="Local network endpoints" className="w-full min-w-[520px] table-fixed text-sm">
                   <thead className="border-b bg-muted/40 text-muted-foreground">
                     <tr>
