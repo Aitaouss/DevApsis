@@ -123,7 +123,7 @@ fn fd_result(returned: i32, errno: i32) -> Result<usize, ReadError> {
     }
 }
 
-fn read_fds(pid: i32) -> Result<(Vec<FdInfo>, bool), ReadError> {
+fn read_fds(pid: i32, limit: usize) -> Result<(Vec<FdInfo>, bool), ReadError> {
     // SAFETY: reset the thread-local errno and pass a null sizing buffer.
     let needed = unsafe {
         *__error() = 0;
@@ -135,7 +135,7 @@ fn read_fds(pid: i32) -> Result<(Vec<FdInfo>, bool), ReadError> {
     }
 
     let record_size = size_of::<FdInfo>();
-    let mut capacity = (needed.div_ceil(record_size) + 32).min(MAX_FDS);
+    let mut capacity = (needed.div_ceil(record_size) + 32).min(limit);
     for attempt in 0..3 {
         let mut fds = vec![FdInfo::default(); capacity];
         let size = size_of_val(fds.as_slice());
@@ -155,11 +155,11 @@ fn read_fds(pid: i32) -> Result<(Vec<FdInfo>, bool), ReadError> {
             return Err(ReadError::Other);
         }
         let possibly_truncated = bytes == size;
-        if !possibly_truncated || capacity == MAX_FDS || attempt == 2 {
+        if !possibly_truncated || capacity == limit || attempt == 2 {
             fds.truncate(bytes / record_size);
             return Ok((fds, possibly_truncated));
         }
-        capacity = (capacity * 2).min(MAX_FDS);
+        capacity = (capacity * 2).min(limit);
     }
     Err(ReadError::Other)
 }
@@ -272,13 +272,48 @@ pub(super) fn discover(hasher: &RandomState) -> Result<(Vec<PortEndpoint>, PortC
         // A failed system PID query can also return zero on Darwin.
         return Err("Could not enumerate local process IDs for port discovery".into());
     }
+    Ok(collect(
+        hasher,
+        pids.into_iter().map(|pid| (pid, None)),
+        None,
+    ))
+}
+
+pub(super) fn discover_for(
+    hasher: &RandomState,
+    owners: &[(i32, u64)],
+) -> (Vec<PortEndpoint>, PortCoverage) {
+    collect(
+        hasher,
+        owners.iter().map(|&(pid, start)| (pid, Some(start))),
+        Some(16_384),
+    )
+}
+
+fn collect(
+    hasher: &RandomState,
+    owners: impl Iterator<Item = (i32, Option<u64>)>,
+    mut budget: Option<usize>,
+) -> (Vec<PortEndpoint>, PortCoverage) {
     let mut coverage = PortCoverage::default();
     let mut endpoints = Vec::new();
     let mut ids = EndpointIds::default();
 
-    for pid in pids {
+    for (pid, expected_start) in owners {
+        let limit = match budget {
+            Some(0) => {
+                coverage.skipped_processes += 1;
+                break;
+            }
+            Some(remaining) => remaining.min(4096),
+            None => MAX_FDS,
+        };
         let before = read_process_identity(pid);
-        let (fds, truncated) = match read_fds(pid) {
+        if expected_start.is_some() && before.as_ref().map(|(start, _)| *start) != expected_start {
+            coverage.unverified_owner_processes += 1;
+            continue;
+        }
+        let (fds, truncated) = match read_fds(pid, limit) {
             Ok(result) => result,
             Err(ReadError::Denied) => {
                 coverage.inaccessible_processes += 1;
@@ -294,6 +329,9 @@ pub(super) fn discover(hasher: &RandomState) -> Result<(Vec<PortEndpoint>, PortC
             coverage.skipped_processes += 1;
         }
 
+        if let Some(remaining) = &mut budget {
+            *remaining -= fds.len();
+        }
         let mut bindings = Vec::new();
         for fd in fds.into_iter().filter(|fd| fd.kind == PROX_FDTYPE_SOCKET) {
             match read_socket(pid, fd.fd).and_then(|record| decode_socket(&record.0, fd.fd)) {
@@ -308,6 +346,9 @@ pub(super) fn discover(hasher: &RandomState) -> Result<(Vec<PortEndpoint>, PortC
         let owner = verified_owner(before, read_process_identity(pid));
         if owner.is_none() {
             coverage.unverified_owner_processes += 1;
+            if expected_start.is_some() {
+                continue;
+            }
         }
         let start = owner.as_ref().map(|(start, _)| *start);
         for (binding, socket) in bindings {
@@ -341,7 +382,7 @@ pub(super) fn discover(hasher: &RandomState) -> Result<(Vec<PortEndpoint>, PortC
         || coverage.skipped_processes > 0
         || coverage.skipped_socket_records > 0
         || coverage.unverified_owner_processes > 0;
-    Ok((endpoints, coverage))
+    (endpoints, coverage)
 }
 
 #[cfg(test)]

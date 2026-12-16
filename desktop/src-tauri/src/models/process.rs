@@ -35,4 +35,7 @@ pub struct ProcessSnapshot {
     pub total_count: usize,
     pub running_count: Option<usize>,
     pub sampled_at: Option<u64>,
+    #[cfg(target_os = "macos")]
+    #[serde(skip)]
+    pub(crate) omitted_processes: usize,
 }

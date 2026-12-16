@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { projectService, type ProjectEntry } from "@/services/project.service";
-import { projectsQuery, projectGitKey, projectTechnologiesKey } from "./project-queries";
+import { projectsQuery, projectGitKey, projectRuntimeKey, projectTechnologiesKey } from "./project-queries";
 
 type Editor =
   | { action: "add"; path: string }
@@ -57,6 +57,7 @@ export function useProjectEditor(onRemoved?: () => void) {
         );
         client.removeQueries({ queryKey: projectTechnologiesKey(editor.project.id), exact: true });
         client.removeQueries({ queryKey: projectGitKey(editor.project.id), exact: true });
+        client.removeQueries({ queryKey: projectRuntimeKey(editor.project.id), exact: true });
         onRemoved?.();
       }
       await client.invalidateQueries({ queryKey: projectsQuery.queryKey });

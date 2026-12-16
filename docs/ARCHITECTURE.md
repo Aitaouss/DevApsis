@@ -87,7 +87,7 @@ The Projects route lists and edits registrations through local IPC using offline
 
 The versioned `projects.json` registry lives in Tauri's per-user app-data directory. Records contain a stable registry-local ID, canonical path, name and registration time in Unix epoch milliseconds. Native mutations serialize through an advisory lock and write a synced temporary file before atomically replacing the registry. An unreadable, invalid or unsupported registry surfaces an error and keeps its existing contents. Missing directories remain registered. Removing a registration edits the registry only.
 
-The main window receives nine project commands through `allow-project-registry`. Tauri's dialog plugin provides the directory picker from Rust. Its dialog and filesystem plugin commands receive no webview permissions.
+The main window receives ten project commands through `allow-project-registry`. Tauri's dialog plugin provides the directory picker from Rust. Its dialog and filesystem plugin commands receive no webview permissions.
 
 ### Automatic discovery
 
@@ -119,3 +119,12 @@ Inspection accepts a repository rooted at the registered directory. It verifies 
 The lazy `/projects/:projectId` route resolves the stable ID from the shared project registry query. The Overview, Technologies and Git tabs use a URL search parameter, with Overview as the default. Existing per-ID technology and Git caches serve both the compact list and the detail panels. A pending technology IPC request can be reused across navigation. Manual refresh updates the shared result, and an inspection starts only where its data is needed.
 
 The list and details use a shared registration editor. Successful removal clears that project's inspection caches and returns the details view to Projects. Copy path uses the WebView clipboard on a user action. The details route uses the existing registry and inspection permissions.
+
+
+### Project runtime correlation
+
+Only the active Runtime tab requests a snapshot by registered project ID. A session cache retains results across tab switches. Refresh repeats the inspection. The macOS adapter reuses the process sampler and reads working directories through the kernel. Exact path-component matching assigns each process to the deepest registered root. A no-follow open checks the working directory's device and inode before attribution. The process start time is checked around directory lookup and rechecked after collecting sockets.
+
+The existing socket collector inspects only matched process identities for this view. TCP listeners and bound UDP endpoints require the same PID and start time as a verified process. The runtime scan examines up to 4,096 sampled processes and retains up to 256 matches and 512 endpoints. Socket inspection is capped at 4,096 descriptors per matched process and 16,384 descriptors total. Missing metadata, process churn and limits are surfaced as partial coverage, with separate availability for processes and endpoints. Other platforms return unavailable for this view. CWD-based matching can omit processes started outside a registered project, including executables stored in a project but launched from elsewhere.
+
+Each Runtime inspection takes two CPU counter readings for matched process lifetimes, separated by the existing minimum sampling interval. It computes a percentage from the monotonic elapsed time, without waiting for a global Processes refresh or holding collector locks during the delay. Missing or invalid pairs produce an unavailable value. A valid pair with no CPU time increase produces zero.

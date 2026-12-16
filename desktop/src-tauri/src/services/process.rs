@@ -68,6 +68,8 @@ fn snapshot(processes: Vec<ProcessInfo>, sampled_at: Option<u64>) -> ProcessSnap
         total_count,
         running_count,
         sampled_at,
+        #[cfg(target_os = "macos")]
+        omitted_processes: 0,
     }
 }
 
@@ -90,6 +92,11 @@ impl ProcessSampler {
             .ok()
             .and_then(|time| time.as_millis().try_into().ok());
         let snapshot = snapshot(processes, sampled_at);
+        #[cfg(target_os = "macos")]
+        let snapshot = ProcessSnapshot {
+            omitted_processes: self.platform.omitted_processes,
+            ..snapshot
+        };
         self.last = Some((now, snapshot.clone()));
         Ok(snapshot)
     }

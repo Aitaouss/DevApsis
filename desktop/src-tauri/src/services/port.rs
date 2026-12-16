@@ -20,6 +20,18 @@ impl PortDiscovery {
             .map_err(|_| "Failed to lock port discovery".to_string())?;
         discover_platform(&self.ids)
     }
+
+    #[cfg(target_os = "macos")]
+    pub(super) fn discover_for(
+        &self,
+        owners: &[(i32, u64)],
+    ) -> Result<(Vec<PortEndpoint>, PortCoverage), String> {
+        let _collection = self
+            .collection
+            .lock()
+            .map_err(|_| "Failed to lock port discovery".to_string())?;
+        Ok(macos::discover_for(&self.ids, owners))
+    }
 }
 
 #[cfg(target_os = "macos")]

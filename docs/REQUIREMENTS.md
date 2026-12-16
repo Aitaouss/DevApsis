@@ -29,7 +29,8 @@ Version 1.0 draft. MUST = beta release gate; SHOULD = desirable beta improvement
 - **Partially implemented.** UI-01 includes working Overview, Projects, Processes, Ports and Settings. Logs and Doctor are placeholders. DATA-01 currently applies only to local UI preferences. SQLite is planned.
 - **Implemented.** PRJ-01 supports local registration, canonical-path deduplication, search, renaming and confirmed removal. Bounded marker-based discovery adds a preview and optional bulk registration from a user-selected directory.
 - **Partially implemented.** PRJ-02 shows bounded language evidence from recognized manifest names, configuration names and source extensions. Framework and package-manager evidence also uses bounded manifest reads and lockfile metadata. Declared runtime versions remain planned.
-- **Planned.** Process association (PRJ-03), managed launch and termination (RUN-01 and RUN-02), live logs (LOG), diagnostics (DIA) and sanitized exports (EXP).
+- **Implemented on macOS.** PRJ-03 associates processes by verified working directory and links endpoints by PID and process start time. The runtime view reports partial coverage.
+- **Planned.** Managed launch and termination (RUN-01 and RUN-02), live logs (LOG), diagnostics (DIA) and sanitized exports (EXP).
 
 ## Planned diagnostic rules
 - PORT_001: configured TCP endpoint conflicts with a listener, accounting for address/family; existing expected service is not a conflict.

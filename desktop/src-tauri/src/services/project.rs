@@ -248,6 +248,26 @@ pub fn registered_path(file: &Path, id: &str) -> Result<PathBuf, String> {
         .ok_or_else(|| "This project is no longer registered.".into())
 }
 
+#[cfg(target_os = "macos")]
+pub fn registered_roots(file: &Path, id: &str) -> Result<(PathBuf, HashSet<PathBuf>), String> {
+    let registry = Registry::load(file)?;
+    let target = registry
+        .projects
+        .iter()
+        .find(|project| project.id == id)
+        .ok_or("This project is no longer registered.")?
+        .path
+        .clone();
+    Ok((
+        target,
+        registry
+            .projects
+            .into_iter()
+            .map(|project| project.path)
+            .collect(),
+    ))
+}
+
 pub fn registered_paths(file: &Path) -> Result<HashSet<PathBuf>, String> {
     Ok(Registry::load(file)?
         .projects

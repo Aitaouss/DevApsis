@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { ProjectRuntimeSnapshot } from "../types/project-runtime.types";
 
 export interface ProjectEntry {
   id: string;
@@ -90,6 +91,7 @@ export type ProjectGitInspection =
     };
 
 export const projectService = {
+  inspectRuntime: (id: string) => invoke<ProjectRuntimeSnapshot>("inspect_project_runtime", { id }),
   inspectGit: (id: string) => invoke<ProjectGitInspection>("inspect_project_git", { id }),
   detectTechnologies,
   discover: (includeNested: boolean) =>

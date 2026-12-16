@@ -6,7 +6,7 @@ import {
   PROJECTS_PATH, PROJECT_DETAILS_ROUTE, projectDetailsPath, projectDetailsState, projectTab,
 } from "../src/pages/projects/project-route.ts";
 import {
-  projectsQuery, projectDetailsRegistryQuery, projectGitQuery, projectTechnologiesQuery,
+  projectsQuery, projectDetailsRegistryQuery, projectGitQuery, projectRuntimeQuery, projectTechnologiesQuery,
 } from "../src/pages/projects/project-queries.ts";
 import { projectService } from "../src/services/project.service.ts";
 
@@ -28,6 +28,7 @@ test("project names navigate by stable ID and the Projects route is a determinis
     await router.navigate(-1);
     assert.equal(router.state.location.pathname, PROJECTS_PATH);
     assert.equal(projectTab("unsupported"), "overview");
+    assert.equal(projectTab("runtime"), "runtime");
   } finally {
     router.dispose();
   }
@@ -47,6 +48,7 @@ test("details reuse registry and inspection cache entries without requesting the
     [projectsQuery, projectDetailsRegistryQuery(project.id), [project]],
     [projectTechnologiesQuery(project), projectTechnologiesQuery(project), { technologies: [], frameworks: [], packageManagers: [] }],
     [projectGitQuery(project), projectGitQuery(project), { state: "notRepository" }],
+    [projectRuntimeQuery(project), projectRuntimeQuery(project), { processesAvailable: false }],
   ];
   let requests = 0;
   const unsubscribers = [];
@@ -63,6 +65,10 @@ test("details reuse registry and inspection cache entries without requesting the
     assert.equal(requests, 0);
     assert.equal(projectGitQuery({ ...project, availability: "missing" }).enabled, false);
     assert.equal(projectTechnologiesQuery(project, false).enabled, false);
+    const runtime = projectRuntimeQuery({ ...project, availability: "missing" });
+    assert.equal(runtime.enabled, false);
+    assert.equal(runtime.networkMode, "always");
+    assert.equal(runtime.refetchInterval, undefined);
   } finally {
     for (const unsubscribe of unsubscribers) unsubscribe();
     client.clear();

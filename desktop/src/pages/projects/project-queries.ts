@@ -17,6 +17,7 @@ export function projectDetailsRegistryQuery(id: string) {
 }
 
 export const projectTechnologiesKey = (id: string) => ["project-technologies", id] as const;
+export const projectRuntimeKey = (id: string) => ["project-runtime", id] as const;
 export const projectGitKey = (id: string) => ["project-git", id] as const;
 
 const inspectionCache = {
@@ -42,5 +43,14 @@ export function projectGitQuery(project: ProjectEntry, enabled = true) {
     queryKey: projectGitKey(project.id),
     queryFn: () => projectService.inspectGit(project.id),
     enabled: enabled && project.availability === "available",
+  });
+}
+
+export function projectRuntimeQuery(project: ProjectEntry) {
+  return queryOptions({
+    ...inspectionCache,
+    queryKey: projectRuntimeKey(project.id),
+    queryFn: () => projectService.inspectRuntime(project.id),
+    enabled: project.availability === "available",
   });
 }

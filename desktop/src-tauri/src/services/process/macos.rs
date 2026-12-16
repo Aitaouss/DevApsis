@@ -67,6 +67,7 @@ unsafe extern "C" {
 pub(super) struct Sampler {
     previous_ticks: HashMap<(u32, u64), u64>,
     tick_ns: Option<f64>,
+    pub(super) omitted_processes: usize,
 }
 
 impl Sampler {
@@ -76,6 +77,7 @@ impl Sampler {
         elapsed: Option<Duration>,
     ) -> Result<Vec<ProcessInfo>, String> {
         let pids = list_pids()?;
+        let total = pids.len();
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .ok()
@@ -89,15 +91,14 @@ impl Sampler {
         self.tick_ns = tick_ns;
 
         for pid in pids {
-            // SAFETY: each flavor is paired with its fixed-size Darwin SDK record.
-            let (bsd, task) = unsafe {
-                if let Some(record) = read_info::<TaskAllInfo>(pid, PROC_PIDTASKALLINFO) {
-                    (record.bsd, Some(record.task))
-                } else if let Some(record) = read_info::<BsdInfo>(pid, PROC_PIDTBSDINFO) {
-                    (record, None)
-                } else {
+            let (bsd, task) = if let Some(record) = read_task_all(pid) {
+                (record.bsd, Some(record.task))
+            } else {
+                // SAFETY: PROC_PIDTBSDINFO returns a fixed-size BsdInfo record.
+                let Some(record) = (unsafe { read_info::<BsdInfo>(pid, PROC_PIDTBSDINFO) }) else {
                     continue;
-                }
+                };
+                (record, None)
             };
             if u32::try_from(pid).ok() != Some(bsd.pid) {
                 continue;
@@ -106,9 +107,7 @@ impl Sampler {
             let start_time = start_time(&bsd);
             let mut cpu_usage = None;
             if let Some(identity) = process_identity(bsd.pid, start_time)
-                && let Some(ticks) = task
-                    .as_ref()
-                    .and_then(|task| task.total_user.checked_add(task.total_system))
+                && let Some(ticks) = task.as_ref().and_then(task_ticks)
             {
                 new_ticks.insert(identity, ticks);
                 if let (Some(&previous), Some(interval), Some(scale)) =
@@ -134,6 +133,7 @@ impl Sampler {
         }
 
         self.previous_ticks = new_ticks;
+        self.omitted_processes = total.saturating_sub(rows.len());
         Ok(rows)
     }
 }
@@ -201,6 +201,93 @@ pub(in crate::services) fn read_process_identity(pid: i32) -> Option<(u64, Optio
     ))
 }
 
+pub(in crate::services) struct WorkingDirectory {
+    pub path: std::path::PathBuf,
+    pub device: u32,
+    pub inode: u64,
+}
+
+pub(in crate::services) fn read_working_directory(pid: i32) -> Option<WorkingDirectory> {
+    use std::os::unix::ffi::OsStrExt;
+
+    let mut record = std::mem::MaybeUninit::<libc::proc_vnodepathinfo>::zeroed();
+    let size = i32::try_from(size_of::<libc::proc_vnodepathinfo>()).ok()?;
+    // SAFETY: this flavor accepts the fixed-size SDK record. Only an exact response
+    // is used, and the struct contains integer fields and C character arrays.
+    let count = unsafe {
+        proc_pidinfo(
+            pid,
+            libc::PROC_PIDVNODEPATHINFO,
+            0,
+            record.as_mut_ptr().cast(),
+            size,
+        )
+    };
+    if count != size {
+        return None;
+    }
+    // SAFETY: all storage was zeroed before the validated kernel write.
+    let cwd = unsafe { record.assume_init() }.pvi_cdir;
+    let mut bytes = Vec::new();
+    for byte in cwd.vip_path.into_iter().flatten() {
+        if byte == 0 {
+            if bytes.is_empty() {
+                return None;
+            }
+            return Some(WorkingDirectory {
+                path: std::ffi::OsStr::from_bytes(&bytes).into(),
+                device: cwd.vip_vi.vi_stat.vst_dev,
+                inode: cwd.vip_vi.vi_stat.vst_ino,
+            });
+        }
+        bytes.push(byte as u8);
+    }
+    None
+}
+
+fn read_task_all(pid: i32) -> Option<TaskAllInfo> {
+    // SAFETY: PROC_PIDTASKALLINFO returns a fixed-size TaskAllInfo record.
+    unsafe { read_info::<TaskAllInfo>(pid, PROC_PIDTASKALLINFO) }
+}
+
+fn task_ticks(task: &TaskInfo) -> Option<u64> {
+    task.total_user.checked_add(task.total_system)
+}
+
+pub(in crate::services) struct CpuSample {
+    identity: (u32, u64),
+    ticks: u64,
+    time: Instant,
+}
+
+pub(in crate::services) fn read_cpu_sample(pid: i32, expected_start: u64) -> Option<CpuSample> {
+    let record = read_task_all(pid)?;
+    let identity = process_identity(record.bsd.pid, start_time(&record.bsd))?;
+    if identity != (u32::try_from(pid).ok()?, expected_start) {
+        return None;
+    }
+    Some(CpuSample {
+        identity,
+        ticks: task_ticks(&record.task)?,
+        time: Instant::now(),
+    })
+}
+
+impl CpuSample {
+    pub(in crate::services) fn usage_since(&self, baseline: &Self, tick_ns: f64) -> Option<f32> {
+        let elapsed = self.time.checked_duration_since(baseline.time)?;
+        if self.identity != baseline.identity || !cpu_interval_is_ready(Some(elapsed)) {
+            return None;
+        }
+        cpu_percentage(
+            baseline.ticks,
+            self.ticks,
+            elapsed.as_secs_f64() * 1e9,
+            tick_ns,
+        )
+    }
+}
+
 /// Safety: T must be the integer-only Darwin ABI record for the requested flavor.
 unsafe fn read_info<T: Default>(pid: i32, flavor: i32) -> Option<T> {
     let mut record = T::default();
@@ -211,7 +298,7 @@ unsafe fn read_info<T: Default>(pid: i32, flavor: i32) -> Option<T> {
     (count == size).then_some(record)
 }
 
-fn read_timebase() -> Option<f64> {
+pub(in crate::services) fn read_timebase() -> Option<f64> {
     let mut info = MachTimebase {
         numerator: 0,
         denominator: 0,
@@ -263,6 +350,44 @@ fn process_status(status: u32, running_threads: Option<i32>) -> Option<ProcessSt
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn paired_cpu_samples_keep_zero_and_reject_invalid_intervals_and_lifetimes() {
+        let now = Instant::now();
+        let interval = sysinfo::MINIMUM_CPU_UPDATE_INTERVAL;
+        let sample = |identity, ticks, elapsed| CpuSample {
+            identity,
+            ticks,
+            time: now + elapsed,
+        };
+        let baseline = sample((42, 1), 100, Duration::ZERO);
+        assert_eq!(
+            sample((42, 1), 100, interval).usage_since(&baseline, 1.0),
+            Some(0.0)
+        );
+        assert!(
+            sample((42, 1), 110, interval)
+                .usage_since(&baseline, 1.0)
+                .unwrap()
+                > 0.0
+        );
+        assert_eq!(
+            sample((42, 2), 110, interval).usage_since(&baseline, 1.0),
+            None
+        );
+        assert_eq!(
+            sample((42, 1), 99, interval).usage_since(&baseline, 1.0),
+            None
+        );
+        assert_eq!(
+            sample((42, 1), 110, Duration::ZERO).usage_since(&baseline, 1.0),
+            None
+        );
+        assert_eq!(
+            sample((42, 1), 110, Duration::from_secs(13)).usage_since(&baseline, 1.0),
+            None
+        );
+    }
 
     #[test]
     fn distinguishes_empty_pid_lists_from_failed_or_oversized_responses() {

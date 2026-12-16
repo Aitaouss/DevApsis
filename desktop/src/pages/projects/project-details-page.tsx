@@ -12,6 +12,7 @@ import type { ProjectEntry } from "@/services/project.service";
 import { errorMessage, useProjectEditor } from "./project-editor";
 import { GitDetails, gitHeadLabel, useProjectGit } from "./project-git";
 import { projectDetailsRegistryQuery } from "./project-queries";
+import { ProjectRuntime } from "./project-runtime";
 import { PROJECTS_PATH, projectDetailsState, projectTab, projectTabs } from "./project-route";
 import { LanguageBadges, ProjectAvailability, TechnologyRows, useProjectTechnologies } from "./project-technologies";
 
@@ -56,8 +57,8 @@ function ProjectDetails({ project, registryError, refreshRegistry }: {
   const editor = useProjectEditor(() => void navigate(PROJECTS_PATH, { replace: true }));
   const [params, setParams] = useSearchParams();
   const tab = projectTab(params.get("tab"));
-  const technology = useProjectTechnologies(project, true, tab !== "git");
-  const git = useProjectGit(project, tab !== "technologies");
+  const technology = useProjectTechnologies(project, true, tab === "overview" || tab === "technologies");
+  const git = useProjectGit(project, tab === "overview" || tab === "git");
   const registeredAt = new Date(project.registeredAt);
   const validRegistrationDate = Number.isFinite(registeredAt.getTime());
 
@@ -188,6 +189,7 @@ function ProjectDetails({ project, registryError, refreshRegistry }: {
         </Tabs.Panel>
         <Tabs.Panel value="technologies">{technologyCard}</Tabs.Panel>
         <Tabs.Panel value="git">{gitCard}</Tabs.Panel>
+        <Tabs.Panel value="runtime"><ProjectRuntime project={project} /></Tabs.Panel>
       </Tabs.Root>
       {editor.dialog}
     </section>

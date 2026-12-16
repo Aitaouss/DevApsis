@@ -190,3 +190,23 @@ pub async fn inspect_project_git(
     })
     .await
 }
+
+#[tauri::command]
+pub async fn inspect_project_runtime(
+    window: WebviewWindow,
+    id: String,
+) -> Result<crate::services::project_runtime::RuntimeSnapshot, String> {
+    run(window, move |window, file| {
+        use crate::{
+            services::{port::PortDiscovery, project_runtime},
+            state::process::ProcessState,
+        };
+        project_runtime::inspect(
+            file,
+            &id,
+            window.state::<ProcessState>().inner(),
+            window.state::<PortDiscovery>().inner(),
+        )
+    })
+    .await
+}
